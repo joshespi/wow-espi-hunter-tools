@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Espi Hunter Tools
 ## Notes: Warnings for missing or dead Hunter pets, low pet happiness, and Aspect of the Cheetah in combat.
-## Version: 0.2.0
+## Version: 0.2.1
 ## X-Curse-Project-ID: 1822734
 ## SavedVariables: EspiHunterToolsDB
 ## IconTexture: Interface\Icons\Ability_Hunter_BeastCall

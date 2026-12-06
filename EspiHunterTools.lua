@@ -145,6 +145,33 @@ local function GetPetWarning(inCombat)
     end
 end
 
+-- Casting another aspect replaces Cheetah. Cast events stay readable when aura data is restricted,
+-- so track the last aspect cast to clear the "unknown" alert after a switch.
+local OTHER_ASPECTS = {
+    [13161] = true, -- Beast
+    [13163] = true, -- Monkey
+    [13159] = true, -- Pack
+    [13165] = true, [14318] = true, [14319] = true, [14320] = true, -- Hawk
+    [14321] = true, [14322] = true, [25296] = true, [27044] = true,
+    [20043] = true, [20190] = true, [27045] = true, -- Wild
+    [34074] = true, -- Viper
+}
+local switchedOffCheetah = false
+
+local function OnPlayerCast(spellID)
+    if isSecret(spellID) then
+        return false
+    end
+    if spellID == ASPECT_OF_THE_CHEETAH then
+        switchedOffCheetah = false
+        return true
+    elseif OTHER_ASPECTS[spellID] then
+        switchedOffCheetah = true
+        return true
+    end
+    return false
+end
+
 local function GetCheetahWarning()
     if not C_SpellBook.IsSpellKnown(ASPECT_OF_THE_CHEETAH) then
         return
@@ -156,10 +183,13 @@ local function GetCheetahWarning()
     -- A restricted lookup can fail or return an unreadable value. Treat either as unknown.
     local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, ASPECT_OF_THE_CHEETAH)
     if not ok or isSecret(aura) then
-        return "cheetahUnknown"
+        return not switchedOffCheetah and "cheetahUnknown" or nil
     end
     if aura then
         return "cheetah"
+    end
+    if switchedOffCheetah then
+        return
     end
     if C_Secrets and C_Secrets.ShouldSpellAuraBeSecret
         and C_Secrets.ShouldSpellAuraBeSecret(ASPECT_OF_THE_CHEETAH) then
@@ -281,9 +311,16 @@ events:RegisterUnitEvent("UNIT_PET", "player")
 events:RegisterUnitEvent("UNIT_HEALTH", "pet")
 events:RegisterUnitEvent("UNIT_HAPPINESS", "pet")
 events:RegisterUnitEvent("UNIT_AURA", "player")
+events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 events:RegisterUnitEvent("UNIT_ENTERED_VEHICLE", "player")
 events:RegisterUnitEvent("UNIT_EXITED_VEHICLE", "player")
-events:SetScript("OnEvent", function(_, event, arg1)
+events:SetScript("OnEvent", function(_, event, arg1, _, spellID)
+    if event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if OnPlayerCast(spellID) then
+            QueueRefresh()
+        end
+        return
+    end
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON_NAME then
             return

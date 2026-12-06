@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Fixed a Cheetah warning that could linger after switching aspects when the client restricted aura data.
+
 ## 0.2.0
 
 - Added `/espihunter` commands: `unlock`, `lock`, `scale`, `sound`, `reset`. Position, scale and sound are saved.
