@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+
+- Added `/espihunter links`: a panel with copyable Discord and donation links.
+- Added Venmo and GitHub Sponsors as donation options.
+
 ## 0.2.1
 
 - Fixed a Cheetah warning that could linger after switching aspects when the client restricted aura data.

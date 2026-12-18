@@ -242,6 +242,68 @@ local function Say(message)
     print("|cffffd166Espi Hunter Tools:|r " .. message)
 end
 
+local supportLinks = {
+    { label = "Discord", value = "https://discord.gg/6QXzmaSjW" },
+    { label = "Venmo", value = "https://venmo.com/u/Josh-Espinoza-18" },
+    { label = "GitHub Sponsors", value = "https://github.com/sponsors/joshespi" },
+    { label = "Bitcoin (BTC) address", value = "bc1q3742790fs0xe93nlcj3e4ta5m0fenykkt5euqq" },
+}
+local supportPanel
+local SUPPORT_LIST_TOP = 58 -- distance from the panel top to the first label
+local SUPPORT_ROW_HEIGHT = 48 -- label plus copy box
+
+local function HighlightAll(box)
+    box:HighlightText()
+end
+
+local function ClearHighlight(box)
+    box:HighlightText(0, 0)
+end
+
+-- Keeps the box read-only: undo any user edit and reselect for copying.
+local function RestoreValue(box, userInput)
+    if userInput then
+        box:SetText(box.value)
+        box:HighlightText()
+    end
+end
+
+local function ShowSupportLinks()
+    if not supportPanel then
+        supportPanel = CreateFrame("Frame", "EspiHunterToolsSupportPanel", UIParent, "BasicFrameTemplateWithInset")
+        supportPanel:SetSize(360, SUPPORT_LIST_TOP + 6 + #supportLinks * SUPPORT_ROW_HEIGHT)
+        supportPanel:SetPoint("CENTER")
+        supportPanel:SetFrameStrata("DIALOG")
+        supportPanel:EnableMouse(true)
+        supportPanel.TitleText:SetText("Espi Hunter Tools Support")
+        table.insert(UISpecialFrames, supportPanel:GetName())
+
+        local instruction = supportPanel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        instruction:SetPoint("TOPLEFT", 16, -34)
+        instruction:SetText("Click a field and press Ctrl+C (Cmd+C on Mac) to copy.")
+
+        for index, link in ipairs(supportLinks) do
+            local label = supportPanel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+            label:SetPoint("TOPLEFT", 16, -SUPPORT_LIST_TOP - (index - 1) * SUPPORT_ROW_HEIGHT)
+            label:SetText(link.label)
+
+            local box = CreateFrame("EditBox", nil, supportPanel, "InputBoxTemplate")
+            box:SetSize(320, 20)
+            box:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 6, -5)
+            box:SetAutoFocus(false)
+            box:SetText(link.value)
+            box:SetCursorPosition(0)
+            box.value = link.value
+            box:SetScript("OnEditFocusGained", HighlightAll)
+            box:SetScript("OnEditFocusLost", ClearHighlight)
+            box:SetScript("OnTextChanged", RestoreValue)
+            box:SetScript("OnEnterPressed", box.ClearFocus)
+            box:SetScript("OnEscapePressed", box.ClearFocus)
+        end
+    end
+    supportPanel:Show()
+end
+
 SLASH_ESPIHUNTER1 = "/espihunter"
 SLASH_ESPIHUNTER2 = "/eht"
 SlashCmdList.ESPIHUNTER = function(input)
@@ -274,8 +336,10 @@ SlashCmdList.ESPIHUNTER = function(input)
         db.point, db.scale, db.sound = defaults.point, defaults.scale, defaults.sound
         ApplyPosition()
         Say("position, scale and sound reset.")
+    elseif command == "links" then
+        ShowSupportLinks()
     else
-        Say("commands: unlock, lock, scale <0.5-2>, sound on|off, reset")
+        Say("commands: unlock, lock, scale <0.5-2>, sound on|off, reset, links")
     end
 end
 

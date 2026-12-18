@@ -18,6 +18,7 @@ Type `/espihunter` (or `/eht`) in chat.
 - `scale <0.5-2>`: resize the alert.
 - `sound on|off`: play a sound when a new warning appears. Off by default.
 - `reset`: restore the default position, scale and sound setting.
+- `links`: show copyable Discord and donation links in-game.
 
 Alerts are hidden while you are dead, on a flight path or in a vehicle.
 
@@ -27,11 +28,11 @@ Request a feature or report a bug on the [Discord server](https://discord.gg/6QX
 
 ## Donate
 
-Donations are optional and appreciated. Bitcoin (BTC) address:
+Donations are optional and appreciated.
 
-```text
-bc1q3742790fs0xe93nlcj3e4ta5m0fenykkt5euqq
-```
+- [Venmo](https://venmo.com/u/Josh-Espinoza-18)
+- [GitHub Sponsors](https://github.com/sponsors/joshespi)
+- Bitcoin (BTC) address `bc1q3742790fs0xe93nlcj3e4ta5m0fenykkt5euqq`
 
 ## Cheetah keybind
 
@@ -50,5 +51,6 @@ On a Hunter who knows Call Pet and Aspect of the Cheetah, check these in the liv
 1. Enter combat without a summoned pet. Summon a healthy green pet and check that the missing-pet warning clears. If the pet dies, check for the death warning and verify it clears on revive or combat exit.
 2. With a living pet at yellow or red happiness, check for a feeding reminder. Feed it until the default pet indicator turns green and check that the alert clears.
 3. Enter combat with Cheetah already active. Press the macro in combat and check that the buff drops. Leave combat, then start a fresh fight with Cheetah off and press the macro to confirm it stays off. Try the alert outdoors and in an instance to check how aura restrictions affect it.
+4. Type `/eht links`. Check that the panel opens, that each field copies with Ctrl+C, that typing does not change a field, and that Escape closes the panel.
 
 Upload `EspiHunterTools-0.1.0.zip` as a **Beta** file for **World of Warcraft → Forever → 1.60.1** in the CurseForge author dashboard after the live checks pass. The archive includes the addon's Lua source and manifest. [CurseForge submission guide](https://support.curseforge.com/support/solutions/articles/9000197241)
