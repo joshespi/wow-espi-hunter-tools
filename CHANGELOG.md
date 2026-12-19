@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Added `/espihunter macros`: a panel (and `macros list` / `macros create <key>`) that creates ready-made character macros. First macro: `EHT Mark` sends your pet and casts Hunter's Mark.
+- Fixed "Check Cheetah - buff data restricted" showing in combat when Cheetah was already off. The addon now remembers Cheetah's state from before combat.
+
 ## 0.2.2
 
 - Added `/espihunter links`: a panel with copyable Discord and donation links.

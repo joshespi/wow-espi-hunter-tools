@@ -19,6 +19,7 @@ Type `/espihunter` (or `/eht`) in chat.
 - `sound on|off`: play a sound when a new warning appears. Off by default.
 - `reset`: restore the default position, scale and sound setting.
 - `links`: show copyable Discord and donation links in-game.
+- `macros`: open a panel to create ready-made Hunter macros; also `macros list` and `macros create <key>`.
 
 Alerts are hidden while you are dead, on a flight path or in a vehicle.
 
@@ -52,5 +53,6 @@ On a Hunter who knows Call Pet and Aspect of the Cheetah, check these in the liv
 2. With a living pet at yellow or red happiness, check for a feeding reminder. Feed it until the default pet indicator turns green and check that the alert clears.
 3. Enter combat with Cheetah already active. Press the macro in combat and check that the buff drops. Leave combat, then start a fresh fight with Cheetah off and press the macro to confirm it stays off. Try the alert outdoors and in an instance to check how aura restrictions affect it.
 4. Type `/eht links`. Check that the panel opens, that each field copies with Ctrl+C, that typing does not change a field, and that Escape closes the panel.
+5. Type `/eht macros`. On a fresh Hunter, create `EHT Mark` and check that it appears in `/macro`, the pet attacks and Hunter's Mark is applied. Open the panel again and check that it shows Installed. Edit the macro by hand and check that it shows Update and asks to confirm. Try to create it in combat and check that it is refused cleanly. With a full character macro tab, check for a clear error. On a level 1 Hunter without Hunter's Mark, check that the entry is greyed out.
 
 Upload `EspiHunterTools-0.1.0.zip` as a **Beta** file for **World of Warcraft → Forever → 1.60.1** in the CurseForge author dashboard after the live checks pass. The archive includes the addon's Lua source and manifest. [CurseForge submission guide](https://support.curseforge.com/support/solutions/articles/9000197241)
