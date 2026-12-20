@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- New macros: `EHT Aspect` (Aspect of the Hawk in combat, Aspect of the Cheetah out of combat) and `EHT Trap` (sets your pet to passive, then casts Freezing Trap).
+- The first time a macro can be created, a popup offers to open the macros panel. It shows once per account.
+
 ## 0.3.0
 
 - Added `/espihunter macros`: a panel (and `macros list` / `macros create <key>`) that creates ready-made character macros. First macro: `EHT Mark` sends your pet and casts Hunter's Mark.
