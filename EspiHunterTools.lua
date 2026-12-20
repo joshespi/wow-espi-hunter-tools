@@ -18,7 +18,7 @@ local DEFAULT_POINT = { "TOP", "UIParent", "CENTER", 0, 148 }
 -- Older clients may not have the secret-value API. Treat nothing as secret there.
 local isSecret = issecretvalue or function() return false end
 
-local defaults = { scale = 1, sound = false, point = nil }
+local defaults = { scale = 1, sound = false, point = nil, macrosOffered = false }
 local db = {}
 local unlocked = false
 
@@ -336,16 +336,31 @@ local function ShowSupportLinks()
 end
 
 -- Ready-made macros. The addon only touches macros named with MACRO_PREFIX; the names are a
--- public contract, since renaming one orphans players' existing copies. "{spell}" in a body is
--- replaced with the client's localized name for spellIDs[1].
+-- public contract, since renaming one orphans players' existing copies. Each entry lists the
+-- spells it casts; "{spellN}" in a body is replaced with the client's localized name for
+-- spells[N].ids[1] (English name as fallback). Every listed spell must be known before the
+-- macro can be created. "icon" is optional (question mark by default).
 local MACRO_PREFIX = "EHT "
 local MACRO_NAME_LIMIT = 16
 local MACRO_BODY_LIMIT = 255
+local DEFAULT_MACRO_ICON = "INV_MISC_QUESTIONMARK"
+local SPELL_PLACEHOLDER = "{spell(%d*)}" -- also matches a bare "{spell}", which validation rejects
 local MACROS = {
-    { key = "mark", name = "EHT Mark", icon = "INV_MISC_QUESTIONMARK",
+    { key = "mark", name = "EHT Mark",
       desc = "Send pet and cast Hunter's Mark",
-      spellIDs = { 1130, 14323, 14324, 14325 }, spellName = "Hunter's Mark",
-      body = "#showtooltip {spell}\n/petattack\n/cast {spell}" },
+      spells = { { ids = { 1130, 14323, 14324, 14325 }, name = "Hunter's Mark" } },
+      body = "#showtooltip {spell1}\n/petattack\n/cast {spell1}" },
+    { key = "aspect", name = "EHT Aspect",
+      desc = "Hawk in combat, Cheetah out of combat",
+      spells = {
+          { ids = { 13165, 14318, 14319, 14320, 14321, 14322, 25296 }, name = "Aspect of the Hawk" },
+          { ids = { 5118 }, name = "Aspect of the Cheetah" },
+      },
+      body = "#showtooltip\n/cast [combat] !{spell1}\n/cast [nocombat] !{spell2}" },
+    { key = "trap", name = "EHT Trap",
+      desc = "Set pet passive and cast Freezing Trap",
+      spells = { { ids = { 1499, 14310, 14311 }, name = "Freezing Trap" } },
+      body = "#showtooltip {spell1}\n/petpassive\n/cast {spell1}" },
 }
 local macrosPanel
 local MACRO_LIST_TOP = 34 -- distance from the panel top to the first macro name
@@ -353,8 +368,8 @@ local MACRO_ROW_HEIGHT = 84 -- name, description and three lines of macro text
 
 local HAS_MACRO_API = GetMacroIndexByName and GetMacroInfo and GetNumMacros and CreateMacro and EditMacro
 
-local function GetMacroSpellName(entry)
-    local spellID = entry.spellIDs[1]
+local function GetMacroSpellName(spell)
+    local spellID = spell.ids[1]
     local name
     if C_Spell and C_Spell.GetSpellName then
         name = C_Spell.GetSpellName(spellID)
@@ -362,18 +377,20 @@ local function GetMacroSpellName(entry)
         name = GetSpellInfo(spellID)
     end
     if type(name) ~= "string" or isSecret(name) or name == "" then
-        return entry.spellName
+        return spell.name
     end
     return name
 end
 
 local function BuildMacroBody(entry)
-    local spellName = GetMacroSpellName(entry):gsub("%%", "%%%%")
-    return (entry.body:gsub("{spell}", spellName))
+    return (entry.body:gsub(SPELL_PLACEHOLDER, function(number)
+        local spell = entry.spells[tonumber(number) or 0]
+        return spell and GetMacroSpellName(spell)
+    end))
 end
 
-local function IsMacroSpellKnown(entry)
-    for _, spellID in ipairs(entry.spellIDs) do
+local function IsMacroSpellKnown(spell)
+    for _, spellID in ipairs(spell.ids) do
         if C_SpellBook.IsSpellKnown(spellID) then
             return true
         end
@@ -381,8 +398,13 @@ local function IsMacroSpellKnown(entry)
     return false
 end
 
-local function LearnText(entry)
-    return "learn " .. GetMacroSpellName(entry) .. " first."
+-- Returns the first of the entry's spells the player does not know, or nil if all are known.
+local function FirstUnknownSpell(entry)
+    for _, spell in ipairs(entry.spells) do
+        if not IsMacroSpellKnown(spell) then
+            return spell
+        end
+    end
 end
 
 -- Catches mistakes in the MACROS table itself, so it runs once at load and the result is kept.
@@ -391,12 +413,17 @@ local function GetMacroProblem(entry)
         return "macro '" .. entry.name .. "' needs a name starting with '" .. MACRO_PREFIX .. "' of "
             .. MACRO_NAME_LIMIT .. " characters or fewer."
     end
-    if #BuildMacroBody(entry) > MACRO_BODY_LIMIT then
+    local body = BuildMacroBody(entry)
+    if body:find(SPELL_PLACEHOLDER) then
+        return "macro '" .. entry.name .. "' uses a {spellN} with no matching spell."
+    end
+    if #body > MACRO_BODY_LIMIT then
         return "macro '" .. entry.name .. "' is longer than " .. MACRO_BODY_LIMIT .. " characters."
     end
 end
 
 for _, entry in ipairs(MACROS) do
+    entry.icon = entry.icon or DEFAULT_MACRO_ICON
     entry.problem = GetMacroProblem(entry)
     if entry.problem then
         Say(entry.problem)
@@ -410,8 +437,9 @@ local function GetMacroStatus(entry)
     if entry.problem then
         return "unavailable", entry.problem
     end
-    if not IsMacroSpellKnown(entry) then
-        return "unlearned", LearnText(entry)
+    local unknown = FirstUnknownSpell(entry)
+    if unknown then
+        return "unlearned", "learn " .. GetMacroSpellName(unknown) .. " first."
     end
     local body = BuildMacroBody(entry)
     local index = GetMacroIndexByName(entry.name)
@@ -512,18 +540,26 @@ local function InstallMacro(entry, confirmed)
     RefreshMacrosPanel()
 end
 
-StaticPopupDialogs["ESPIHUNTERTOOLS_UPDATE_MACRO"] = {
-    text = "Replace the text of your '%s' macro with the Espi Hunter Tools version? Your edits to it will be lost.",
-    button1 = YES or "Yes",
-    button2 = NO or "No",
-    OnAccept = function(_, entry)
+-- Registers a Yes/No dialog with the settings every addon popup shares. onAccept gets the
+-- dialog's (self, data) arguments.
+local function DefineYesNoPopup(name, text, onAccept)
+    StaticPopupDialogs[name] = {
+        text = text,
+        button1 = YES or "Yes",
+        button2 = NO or "No",
+        OnAccept = onAccept,
+        timeout = 0,
+        whileDead = true,
+        hideOnEscape = true,
+        preferredIndex = 3,
+    }
+end
+
+DefineYesNoPopup("ESPIHUNTERTOOLS_UPDATE_MACRO",
+    "Replace the text of your '%s' macro with the Espi Hunter Tools version? Your edits to it will be lost.",
+    function(_, entry)
         InstallMacro(entry, true)
-    end,
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = true,
-    preferredIndex = 3,
-}
+    end)
 
 local function ListMacros()
     for _, entry in ipairs(MACROS) do
@@ -612,6 +648,29 @@ local function HandleMacrosCommand(argument)
     end
 end
 
+DefineYesNoPopup("ESPIHUNTERTOOLS_OFFER_MACROS",
+    "Espi Hunter Tools can create ready-made macros for you. Open the macros window now?\n\n"
+        .. "You can open it any time with /eht macros.",
+    function()
+        ShowMacrosPanel()
+    end)
+
+-- Offer the macros panel once per account, the first time a catalog macro can be created.
+-- Waits (without marking the offer as made) while in combat or until a macro's spell is learned.
+local function MaybeOfferMacros()
+    if db.macrosOffered or not HAS_MACRO_API or InCombatLockdown() then
+        return
+    end
+    for _, entry in ipairs(MACROS) do
+        if GetMacroStatus(entry) == "missing" then
+            if StaticPopup_Show("ESPIHUNTERTOOLS_OFFER_MACROS") then
+                db.macrosOffered = true
+            end
+            return
+        end
+    end
+end
+
 SLASH_ESPIHUNTER1 = "/espihunter"
 SLASH_ESPIHUNTER2 = "/eht"
 SlashCmdList.ESPIHUNTER = function(input)
@@ -688,27 +747,40 @@ events:RegisterUnitEvent("UNIT_AURA", "player")
 events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 events:RegisterUnitEvent("UNIT_ENTERED_VEHICLE", "player")
 events:RegisterUnitEvent("UNIT_EXITED_VEHICLE", "player")
-events:SetScript("OnEvent", function(_, event, arg1, _, spellID)
-    if event == "UNIT_SPELLCAST_SUCCEEDED" then
-        if OnPlayerCast(spellID) then
-            QueueRefresh()
-        end
+-- Events with their own handling. Every other registered event just queues a refresh.
+local eventHandlers = {}
+
+function eventHandlers.UNIT_SPELLCAST_SUCCEEDED(_, _, spellID)
+    if OnPlayerCast(spellID) then
+        QueueRefresh()
+    end
+end
+
+function eventHandlers.ADDON_LOADED(addonName)
+    if addonName ~= ADDON_NAME then
         return
     end
-    if event == "ADDON_LOADED" then
-        if arg1 ~= ADDON_NAME then
-            return
+    EspiHunterToolsDB = EspiHunterToolsDB or {}
+    db = EspiHunterToolsDB
+    for key, value in pairs(defaults) do
+        if db[key] == nil then
+            db[key] = value
         end
-        EspiHunterToolsDB = EspiHunterToolsDB or {}
-        db = EspiHunterToolsDB
-        for key, value in pairs(defaults) do
-            if db[key] == nil then
-                db[key] = value
-            end
-        end
-        ApplyPosition()
-        events:UnregisterEvent("ADDON_LOADED")
-        return
     end
+    ApplyPosition()
+    events:UnregisterEvent("ADDON_LOADED")
+end
+
+function eventHandlers.PLAYER_ENTERING_WORLD()
+    MaybeOfferMacros()
     QueueRefresh()
+end
+
+events:SetScript("OnEvent", function(_, event, ...)
+    local handler = eventHandlers[event]
+    if handler then
+        handler(...)
+    else
+        QueueRefresh()
+    end
 end)

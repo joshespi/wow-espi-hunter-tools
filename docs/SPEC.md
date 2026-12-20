@@ -114,7 +114,7 @@ The `.toc` carries `X-Discord` (Discord) and `X-Donate` (Venmo, the primary dona
 
 ## 5. Macros (`/espihunter macros`)
 
-Creates ready-made macros from a built-in catalog. Adds no saved data. Needs the client macro API (`GetMacroIndexByName`, `GetMacroInfo`, `GetNumMacros`, `CreateMacro`, `EditMacro`); if any is missing, every `macros` form prints `this client is missing the macro APIs this feature needs, so /espihunter macros is disabled.` and does nothing else.
+Creates ready-made macros from a built-in catalog. Saves one flag, `macrosOffered` (5.5). Needs the client macro API (`GetMacroIndexByName`, `GetMacroInfo`, `GetNumMacros`, `CreateMacro`, `EditMacro`); if any is missing, every `macros` form prints `this client is missing the macro APIs this feature needs, so /espihunter macros is disabled.` and does nothing else.
 
 ### 5.1 Commands
 
@@ -125,16 +125,19 @@ Creates ready-made macros from a built-in catalog. Adds no saved data. Needs the
 
 ### 5.2 Catalog and name ownership
 
-Catalog (v1), one entry:
+Catalog, three entries (one line per `/` below):
 
-| Key | Name | Description | Body |
-|---|---|---|---|
-| mark | `EHT Mark` | Send pet and cast Hunter's Mark | `#showtooltip {spell}` / `/petattack` / `/cast {spell}` (one per line) |
+| Key | Name | Description | Body | Spells (`{spellN}`) |
+|---|---|---|---|---|
+| mark | `EHT Mark` | Send pet and cast Hunter's Mark | `#showtooltip {spell1}` / `/petattack` / `/cast {spell1}` | 1: Hunter's Mark (1130, 14323, 14324, 14325) |
+| aspect | `EHT Aspect` | Hawk in combat, Cheetah out of combat | `#showtooltip` / `/cast [combat] !{spell1}` / `/cast [nocombat] !{spell2}` | 1: Aspect of the Hawk (13165, 14318, 14319, 14320, 14321, 14322, 25296); 2: Aspect of the Cheetah (5118) |
+| trap | `EHT Trap` | Set pet passive and cast Freezing Trap | `#showtooltip {spell1}` / `/petpassive` / `/cast {spell1}` | 1: Freezing Trap (1499, 14310, 14311) |
 
-- `{spell}` is replaced with the client's localized name of spell 1130 (Hunter's Mark rank 1); if the name is unavailable, empty or secret, the English "Hunter's Mark" is used.
-- The entry counts as known if any rank (1130, 14323, 14324, 14325) is known.
+- Each entry lists its spells. `{spellN}` is replaced with the client's localized name of spell N's first listed ID; if the name is unavailable, empty or secret, the English name in the table is used.
+- A spell counts as known if any of its listed IDs (ranks) is known. An entry is `unlearned` until every listed spell is known; the message names the first unknown spell. So `EHT Aspect` stays `unlearned` from level 10 to 19, while the player has Hawk but not yet Cheetah.
+- `EHT Trap` leaves the pet on passive; the player sets it back by hand.
 - Ownership rule: the addon only creates, reads or edits macros whose name exactly matches a catalog entry, and every catalog name must start with `EHT ` and be at most 16 characters. Macro names are a public contract: renaming one orphans players' existing copies, so names must not change after release.
-- Validation: a catalog entry whose name breaks the prefix/length rule, or whose built body exceeds 255 characters, is `unavailable`; the problem is printed in chat once at load and again when the entry is used. This is a developer safeguard; shipped entries must pass.
+- Validation: a catalog entry whose name breaks the prefix/length rule, whose body has a `{spellN}` with no matching spell (or a bare `{spell}`), or whose built body exceeds 255 characters, is `unavailable`; the problem is printed in chat once at load and again when the entry is used. This is a developer safeguard; shipped entries must pass.
 - Lookup is by exact name through the client, which searches both macro tabs. Created macros go to the character tab.
 
 ### 5.3 Install / update rules
@@ -161,6 +164,10 @@ Dialog "Espi Hunter Tools Macros", centered, closable with Escape. One row per c
 
 The panel refreshes when opened, after each install attempt, and on `UPDATE_MACROS` and `SPELLS_CHANGED` while open. The buttons are not disabled in combat; clicking refuses with the combat message.
 
+### 5.5 First-load offer
+
+On each `PLAYER_ENTERING_WORLD`, if `db.macrosOffered` is false, the macro API exists, the player is not in combat, and at least one catalog entry is `missing` (valid, spell known, not yet created), the addon shows a Yes/No dialog and, only if the dialog opened, sets `db.macrosOffered = true`. The dialog reads `Espi Hunter Tools can create ready-made macros for you. Open the macros window now?` followed by `You can open it any time with /eht macros.` Yes opens the panel (5.4); No or Escape just closes it. Otherwise nothing happens and the flag stays false, so the offer waits until a later loading screen (for example after Hunter's Mark is learned). The offer is shown at most once per account; `reset` does not clear it.
+
 ## 6. Saved data
 
 `SavedVariables: EspiHunterToolsDB` (account-wide, plain table). Because this is a stored format, changes to it are one-way doors: shipped versions can write it, and older or newer versions must still read it. Do not rename or retype keys without a migration.
@@ -170,9 +177,10 @@ The panel refreshes when opened, after each install attempt, and on `UPDATE_MACR
 | `scale` | number | `1` | Set only by `scale` (validated 0.5-2) or `reset`. |
 | `sound` | boolean | `false` | Set by `sound` or `reset`. |
 | `point` | `{ point, "UIParent", relativePoint, x, y }` or `nil` | `nil` | Written on drag stop; `nil` means the default anchor. Element 2 is always `"UIParent"`; only elements 1, 3, 4, 5 are used. |
+| `macrosOffered` | boolean | `false` | Set to `true` once the first-load macros offer (5.5) has opened. Not touched by `reset`. |
 
 - On load, missing keys are filled from defaults; unknown keys are left alone. Loaded values are not re-validated, but `scale` falls back to 1 if falsy.
-- No version field exists. The lock state and the Cheetah switch-off record are not saved. The macros feature saves nothing.
+- No version field exists. The lock state and the Cheetah switch-off record are not saved. The macros feature saves only `macrosOffered`.
 
 ## 7. Out of scope
 

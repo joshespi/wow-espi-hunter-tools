@@ -2,24 +2,21 @@
 
 # Feature plan: Hunter utility macros (follow-ups)
 
-## More catalog entries
+## Macros that need untested conditionals
 
-**Why:** v1 ships only `EHT Mark`. Adding a macro is a one-entry change to the `MACROS` table in `EspiHunterTools.lua` (key, `EHT ` name, icon, desc, spellIDs, English spellName, body template with `{spell}`).
+**Why:** The user wants these two macros, but they need macro conditionals beyond `[combat]`/`[nocombat]`, and nobody has checked yet whether the 1.60.1 client supports them. `EHT Mark`, `EHT Aspect` and `EHT Trap` already shipped in the catalog.
 
-**Where:** `MACROS` table in `EspiHunterTools.lua`; README checklist item 5.
+**Where:** `MACROS` table in `EspiHunterTools.lua` (entries list `spells = { { ids = {...}, name = "English name" }, ... }` and the body uses `{spell1}`, `{spell2}`); catalog table in `docs/SPEC.md` 5.2; README "Before uploading" checklist; CHANGELOG.
 
-**Candidates (user to pick which they actually use):**
-- Pet attack/follow toggle on one key (`/petattack` / modifier `/petfollow`).
-- Mend Pet / Revive Pet combined (cast Revive Pet if dead, else Mend Pet).
-- Feed Pet with a named food (`/cast Feed Pet` + `/use <food>`), maybe filled from bags.
-- Auto Shot + Hunter's Mark opener / stop-casting Feign Death.
-- Aspect swap (Hawk / Cheetah).
-- Trap macros (Freezing Trap with `/petpassive` to avoid breaking it).
+**Candidates (both picked by the user):**
+- Pet attack/follow on one key: `/petattack`, or `/petfollow` with a modifier held. Needs `[mod]` / `[mod:shift]`. No spells, so the entry needs `spells = {}` (check the empty-spells path works: `FirstUnknownSpell` returns nil, so the macro is always learnable).
+- Mend Pet / Revive Pet combined: cast Revive Pet if the pet is dead, else Mend Pet. Needs `[@pet,dead]` (or `[target=pet,dead]`) plus `;` clause separators.
 
-**Door:** [2-way] per entry, but each new `EHT ` name is a [1-way] contract once shipped.
+**Door:** [2-way] per entry, but each new `EHT ` name is a [1-way] contract once shipped (renaming orphans players' copies). Pick names carefully, 16 characters max.
+
+**Names (decided by the user, 2026-12-19):** `EHT Pet` for pet attack/follow (key `pet`), `EHT Mend` for Mend Pet / Revive Pet (key `mend`).
 
 **Open questions (user):**
-- Does the 1.60.1 client support macro conditionals beyond `[combat]`/`[nocombat]` (README's Cheetah macro uses those), e.g. `[@pet,dead]`, `[mod:shift]`? Test in-game; decides which candidates are possible.
-- Which candidates to add.
+- Test in-game first: does `/petfollow [mod:shift]` work? Does `/cast [@pet,dead] Revive Pet; Mend Pet` (and the `target=pet` form) work? Only add the entries whose conditionals work.
 
-**Suggested scope:** In: new catalog entries. Out: changes to the macros panel or ownership rules.
+**Suggested scope:** In: these two catalog entries plus SPEC/README/CHANGELOG lines. Out: changes to the macros panel or ownership rules.
