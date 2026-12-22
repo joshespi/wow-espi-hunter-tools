@@ -337,7 +337,7 @@ end
 
 -- Ready-made macros. The addon only touches macros named with MACRO_PREFIX; the names are a
 -- public contract, since renaming one orphans players' existing copies. Each entry lists the
--- spells it casts; "{spellN}" in a body is replaced with the client's localized name for
+-- spells it needs; "{spellN}" in a body is replaced with the client's localized name for
 -- spells[N].ids[1] (English name as fallback). Every listed spell must be known before the
 -- macro can be created. "icon" is optional (question mark by default).
 local MACRO_PREFIX = "EHT "
@@ -361,6 +361,17 @@ local MACROS = {
       desc = "Set pet passive and cast Freezing Trap",
       spells = { { ids = { 1499, 14310, 14311 }, name = "Freezing Trap" } },
       body = "#showtooltip {spell1}\n/petpassive\n/cast {spell1}" },
+    { key = "pet", name = "EHT Pet",
+      desc = "Pet attacks; hold Shift to call it back",
+      spells = { { ids = { CALL_PET }, name = "Call Pet" } }, -- not cast, only required
+      body = "/petattack [nomod:shift]\n/petfollow [mod:shift]" },
+    { key = "mend", name = "EHT Mend",
+      desc = "Revive Pet if dead or missing, otherwise Mend Pet",
+      spells = {
+          { ids = { 136, 3111, 3661, 3662, 13542, 13543, 13544 }, name = "Mend Pet" },
+          { ids = { 982 }, name = "Revive Pet" },
+      },
+      body = "#showtooltip\n/cast [@pet,dead][nopet] {spell2}; {spell1}" },
 }
 local macrosPanel
 local MACRO_LIST_TOP = 34 -- distance from the panel top to the first macro name

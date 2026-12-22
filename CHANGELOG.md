@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- New macros: `EHT Pet` (your pet attacks; hold Shift to call it back) and `EHT Mend` (casts Revive Pet if your pet is dead or missing, otherwise Mend Pet).
+
 ## 0.4.0
 
 - New macros: `EHT Aspect` (Aspect of the Hawk in combat, Aspect of the Cheetah out of combat) and `EHT Trap` (sets your pet to passive, then casts Freezing Trap).
