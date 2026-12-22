@@ -125,17 +125,21 @@ Creates ready-made macros from a built-in catalog. Saves one flag, `macrosOffere
 
 ### 5.2 Catalog and name ownership
 
-Catalog, three entries (one line per `/` below):
+Catalog, five entries (one line per `/` below):
 
 | Key | Name | Description | Body | Spells (`{spellN}`) |
 |---|---|---|---|---|
 | mark | `EHT Mark` | Send pet and cast Hunter's Mark | `#showtooltip {spell1}` / `/petattack` / `/cast {spell1}` | 1: Hunter's Mark (1130, 14323, 14324, 14325) |
 | aspect | `EHT Aspect` | Hawk in combat, Cheetah out of combat | `#showtooltip` / `/cast [combat] !{spell1}` / `/cast [nocombat] !{spell2}` | 1: Aspect of the Hawk (13165, 14318, 14319, 14320, 14321, 14322, 25296); 2: Aspect of the Cheetah (5118) |
 | trap | `EHT Trap` | Set pet passive and cast Freezing Trap | `#showtooltip {spell1}` / `/petpassive` / `/cast {spell1}` | 1: Freezing Trap (1499, 14310, 14311) |
+| pet | `EHT Pet` | Pet attacks; hold Shift to call it back | `/petattack [nomod:shift]` / `/petfollow [mod:shift]` | 1: Call Pet (883), required but not cast |
+| mend | `EHT Mend` | Revive Pet if dead or missing, otherwise Mend Pet | `#showtooltip` / `/cast [@pet,dead][nopet] {spell2}; {spell1}` | 1: Mend Pet (136, 3111, 3661, 3662, 13542, 13543, 13544); 2: Revive Pet (982) |
 
 - Each entry lists its spells. `{spellN}` is replaced with the client's localized name of spell N's first listed ID; if the name is unavailable, empty or secret, the English name in the table is used.
 - A spell counts as known if any of its listed IDs (ranks) is known. An entry is `unlearned` until every listed spell is known; the message names the first unknown spell. So `EHT Aspect` stays `unlearned` from level 10 to 19, while the player has Hawk but not yet Cheetah.
 - `EHT Trap` leaves the pet on passive; the player sets it back by hand.
+- `EHT Pet` casts no spell. It lists Call Pet only so that it stays `unlearned`, and does not trigger the first-load offer (5.5), until the player can have a pet. It shows the default question-mark icon.
+- `EHT Mend` stays `unlearned` until both Mend Pet and Revive Pet are known. With no pet out it casts Revive Pet, because a dead pet whose corpse is gone may no longer be reported as a pet. If the pet is only dismissed, that cast fails.
 - Ownership rule: the addon only creates, reads or edits macros whose name exactly matches a catalog entry, and every catalog name must start with `EHT ` and be at most 16 characters. Macro names are a public contract: renaming one orphans players' existing copies, so names must not change after release.
 - Validation: a catalog entry whose name breaks the prefix/length rule, whose body has a `{spellN}` with no matching spell (or a bare `{spell}`), or whose built body exceeds 255 characters, is `unavailable`; the problem is printed in chat once at load and again when the entry is used. This is a developer safeguard; shipped entries must pass.
 - Lookup is by exact name through the client, which searches both macro tabs. Created macros go to the character tab.
@@ -186,7 +190,7 @@ On each `PLAYER_ENTERING_WORLD`, if `db.macrosOffered` is false, the macro API e
 
 - Non-Hunter classes (silent no-op).
 - Dropping Aspect of the Cheetah automatically (needs a player action; the README documents a player-made macro instead).
-- Feeding, summoning or reviving the pet for the player.
+- Feeding, summoning or reviving the pet automatically (`EHT Mend` revives only when the player presses it).
 - Warnings for other aspects or buffs; any tracking beyond pet state and Cheetah.
 - Macro deletion, general (account-wide) macros, macros outside the `EHT ` prefix.
 - Localization of addon messages (only the macro spell name is localized).
