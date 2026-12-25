@@ -2,9 +2,9 @@
 
 A Hunter addon for World of Warcraft: Forever 1.60.1.
 
-- **Pet status.** In combat, the addon warns when your pet is dead or missing. Missing-pet alerts start after you learn Call Pet.
-- **Pet happiness.** A living, summoned pet at yellow (Content) or red (Unhappy) triggers a feeding reminder in and out of combat. The reminder clears when the game reports green (Happy).
-- **Aspect of the Cheetah.** The addon warns if Cheetah is active when combat starts or if you turn it on during combat. If the client withholds the aura state, the alert asks you to check your buff bar. Dropping the aspect takes a player action.
+- **Pet status.** In combat, the addon warns when your pet is dead or missing. Missing-pet alerts start after you learn Call Pet. Out of combat, neither alert shows.
+- **Pet happiness.** A living, summoned pet at yellow (Content) or red (Unhappy) triggers a feeding reminder in and out of combat. The reminder clears when the game reports green (Happy), or when happiness cannot be read.
+- **Aspect of the Cheetah.** The addon warns if Cheetah is active when combat starts or if you turn it on during combat. It never warns out of combat. If the client withholds the aura state, the alert asks you to check your buff bar. Dropping the aspect takes a player action.
 
 ## Install
 
@@ -18,7 +18,7 @@ Type `/espihunter` (or `/eht`) in chat.
 - `scale <0.5-2>`: resize the alert.
 - `sound on|off`: play a sound when a new warning appears. Off by default.
 - `reset`: restore the default position, scale and sound setting.
-- `links`: show copyable Discord and donation links in-game.
+- `links`: show the Discord link and donation options in-game, ready to copy.
 - `macros`: open a panel to create ready-made Hunter macros; also `macros list` and `macros create <key>`.
 
 Alerts are hidden while you are dead, on a flight path or in a vehicle.

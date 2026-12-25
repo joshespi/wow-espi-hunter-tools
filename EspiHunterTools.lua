@@ -1,15 +1,20 @@
-local ADDON_NAME = "EspiHunterTools"
+local ADDON_NAME, ns = ... -- ns is shared with Macros.lua
 local _, class = UnitClass("player")
 if class ~= "HUNTER" then
     return
 end
+local function Say(message)
+    print("|cffffd166Espi Hunter Tools:|r " .. message)
+end
+
 if not (C_PetInfo and C_PetInfo.GetPetHappiness and C_SpellBook and C_SpellBook.IsSpellKnown) then
-    print("|cffffd166Espi Hunter Tools:|r this client is missing the pet or spellbook APIs the addon needs, so it is disabled.")
+    Say("this client is missing the pet or spellbook APIs the addon needs, so it is disabled.")
     return
 end
 
 local CALL_PET = 883
 local ASPECT_OF_THE_CHEETAH = 5118
+local HAWK_RANKS = { 13165, 14318, 14319, 14320, 14321, 14322, 25296, 27044 }
 local HAPPINESS_UNHAPPY = 1 -- red
 local HAPPINESS_CONTENT = 2 -- yellow
 local PANEL_WIDTH, PANEL_ONE_LINE, PANEL_TWO_LINES = 380, 34, 58
@@ -30,6 +35,14 @@ panel:SetMovable(true)
 panel:EnableMouse(false)
 panel:RegisterForDrag("LeftButton")
 panel:Hide()
+
+-- The panel's own fade, rather than UIFrameFadeIn, which shares a frame list with Blizzard's UI.
+-- It never changes the panel's own alpha (1), so the panel is opaque whenever the fade is not playing.
+local fadeIn = panel:CreateAnimationGroup()
+local fadeInAlpha = fadeIn:CreateAnimation("Alpha")
+fadeInAlpha:SetFromAlpha(0)
+fadeInAlpha:SetToAlpha(1)
+fadeInAlpha:SetDuration(0.15)
 
 local background = panel:CreateTexture(nil, "BACKGROUND")
 background:SetAllPoints()
@@ -67,17 +80,28 @@ local function PlayAlertSound()
     end
 end
 
-local lastKey
+local lastKey -- the set of warnings on screen; nil whenever the panel is hidden
 
 local function HidePanel()
     lastKey = nil
+    fadeIn:Stop()
     panel:Hide()
 end
 
+-- Fills the panel with one or two lines and sizes it to fit.
+local function SetContent(first, second)
+    SetLine(lines[1], first)
+    if second then
+        SetLine(lines[2], second)
+        lines[2]:Show()
+    else
+        lines[2]:Hide()
+    end
+    panel:SetHeight(second and PANEL_TWO_LINES or PANEL_ONE_LINE)
+end
+
 local function ShowPreview()
-    SetLine(lines[1], PREVIEW)
-    lines[2]:Hide()
-    panel:SetHeight(PANEL_ONE_LINE)
+    SetContent(PREVIEW)
     panel:Show()
 end
 
@@ -89,28 +113,19 @@ local function ShowWarnings(petWarning, cheetahWarning)
     end
 
     local second = petWarning and cheetahWarning
-    SetLine(lines[1], warnings[first])
+    SetContent(warnings[first], second and warnings[second])
 
-    if second then
-        SetLine(lines[2], warnings[second])
-        lines[2]:Show()
-    else
-        lines[2]:Hide()
-    end
-
-    panel:SetHeight(second and PANEL_TWO_LINES or PANEL_ONE_LINE)
-
-    -- Fade in and play the sound only when the set of warnings changes.
+    -- Play the sound only when the set of warnings changes.
     local key = first .. "/" .. (second or "")
-    local wasShown = panel:IsShown()
-    if not wasShown or key ~= lastKey then
-        if not wasShown and UIFrameFadeIn then
-            UIFrameFadeIn(panel, 0.15, 0, 1)
-        end
+    if key ~= lastKey then
         PlayAlertSound()
     end
     lastKey = key
-    panel:Show()
+
+    if not panel:IsShown() then
+        panel:Show()
+        fadeIn:Play() -- after Show, since animations do not run on a hidden frame
+    end
 end
 
 local function GetPetWarning(inCombat)
@@ -152,11 +167,12 @@ local OTHER_ASPECTS = {
     [13161] = true, -- Beast
     [13163] = true, -- Monkey
     [13159] = true, -- Pack
-    [13165] = true, [14318] = true, [14319] = true, [14320] = true, -- Hawk
-    [14321] = true, [14322] = true, [25296] = true, [27044] = true,
     [20043] = true, [20190] = true, [27045] = true, -- Wild
     [34074] = true, -- Viper
 }
+for _, spellID in ipairs(HAWK_RANKS) do
+    OTHER_ASPECTS[spellID] = true
+end
 local cheetahOff = false -- true once we know Cheetah is not active
 
 local function OnPlayerCast(spellID)
@@ -194,22 +210,18 @@ local function ReadCheetahAura(inCombat)
     return false
 end
 
--- Reads the aura and remembers the result whenever it is readable, so we enter combat (and keep
--- going once data turns restricted) knowing whether Cheetah is on. Returns what ReadCheetahAura does.
-local function UpdateCheetahState(inCombat)
+-- Warns only in combat, but reads the aura out of combat too and remembers any readable result, so
+-- we enter combat (and keep going once data turns restricted) knowing whether Cheetah is on.
+local function GetCheetahWarning(inCombat)
+    if not C_SpellBook.IsSpellKnown(ASPECT_OF_THE_CHEETAH) then
+        return
+    end
     local active = ReadCheetahAura(inCombat)
     if active ~= nil then
         cheetahOff = not active
     end
-    return active
-end
-
-local function GetCheetahWarning()
-    local active = UpdateCheetahState(true)
-    if active == true then
-        return "cheetah"
-    elseif active == nil and not cheetahOff then
-        return "cheetahUnknown"
+    if inCombat and not cheetahOff then
+        return active and "cheetah" or "cheetahUnknown"
     end
 end
 
@@ -226,15 +238,7 @@ local function Refresh()
     end
 
     local inCombat = InCombatLockdown()
-    local cheetahWarning
-    if C_SpellBook.IsSpellKnown(ASPECT_OF_THE_CHEETAH) then
-        if inCombat then
-            cheetahWarning = GetCheetahWarning()
-        else
-            UpdateCheetahState(false)
-        end
-    end
-    ShowWarnings(GetPetWarning(inCombat), cheetahWarning)
+    ShowWarnings(GetPetWarning(inCombat), GetCheetahWarning(inCombat))
 end
 
 -- Position, scale and lock state.
@@ -262,10 +266,6 @@ panel:SetScript("OnDragStop", function(self)
     db.point = { point, "UIParent", relativePoint, x, y }
 end)
 
-local function Say(message)
-    print("|cffffd166Espi Hunter Tools:|r " .. message)
-end
-
 local supportLinks = {
     { label = "Discord", value = "https://discord.gg/6QXzmaSjW" },
     { label = "Venmo", value = "https://venmo.com/u/Josh-Espinoza-18" },
@@ -292,7 +292,8 @@ local function RestoreValue(box, userInput)
     end
 end
 
--- A centered dialog window with a title bar and close button; Escape closes it.
+-- A centered dialog window with a title bar and close button; Escape closes it. Starts hidden, so
+-- the caller's first Show() runs OnShow.
 local function CreatePanel(globalName, title, width, height)
     local frame = CreateFrame("Frame", globalName, UIParent, "BasicFrameTemplateWithInset")
     frame:SetSize(width, height)
@@ -301,6 +302,7 @@ local function CreatePanel(globalName, title, width, height)
     frame:EnableMouse(true)
     frame.TitleText:SetText(title)
     table.insert(UISpecialFrames, globalName)
+    frame:Hide()
     return frame
 end
 
@@ -335,352 +337,11 @@ local function ShowSupportLinks()
     supportPanel:Show()
 end
 
--- Ready-made macros. The addon only touches macros named with MACRO_PREFIX; the names are a
--- public contract, since renaming one orphans players' existing copies. Each entry lists the
--- spells it needs; "{spellN}" in a body is replaced with the client's localized name for
--- spells[N].ids[1] (English name as fallback). Every listed spell must be known before the
--- macro can be created. "icon" is optional (question mark by default).
-local MACRO_PREFIX = "EHT "
-local MACRO_NAME_LIMIT = 16
-local MACRO_BODY_LIMIT = 255
-local DEFAULT_MACRO_ICON = "INV_MISC_QUESTIONMARK"
-local SPELL_PLACEHOLDER = "{spell(%d*)}" -- also matches a bare "{spell}", which validation rejects
-local MACROS = {
-    { key = "mark", name = "EHT Mark",
-      desc = "Send pet and cast Hunter's Mark",
-      spells = { { ids = { 1130, 14323, 14324, 14325 }, name = "Hunter's Mark" } },
-      body = "#showtooltip {spell1}\n/petattack\n/cast {spell1}" },
-    { key = "aspect", name = "EHT Aspect",
-      desc = "Hawk in combat, Cheetah out of combat",
-      spells = {
-          { ids = { 13165, 14318, 14319, 14320, 14321, 14322, 25296 }, name = "Aspect of the Hawk" },
-          { ids = { 5118 }, name = "Aspect of the Cheetah" },
-      },
-      body = "#showtooltip\n/cast [combat] !{spell1}\n/cast [nocombat] !{spell2}" },
-    { key = "trap", name = "EHT Trap",
-      desc = "Set pet passive and cast Freezing Trap",
-      spells = { { ids = { 1499, 14310, 14311 }, name = "Freezing Trap" } },
-      body = "#showtooltip {spell1}\n/petpassive\n/cast {spell1}" },
-    { key = "pet", name = "EHT Pet",
-      desc = "Pet attacks; hold Shift to call it back",
-      spells = { { ids = { CALL_PET }, name = "Call Pet" } }, -- not cast, only required
-      body = "/petattack [nomod:shift]\n/petfollow [mod:shift]" },
-    { key = "mend", name = "EHT Mend",
-      desc = "Revive Pet if dead or missing, otherwise Mend Pet",
-      spells = {
-          { ids = { 136, 3111, 3661, 3662, 13542, 13543, 13544 }, name = "Mend Pet" },
-          { ids = { 982 }, name = "Revive Pet" },
-      },
-      body = "#showtooltip\n/cast [@pet,dead][nopet] {spell2}; {spell1}" },
-}
-local macrosPanel
-local MACRO_LIST_TOP = 34 -- distance from the panel top to the first macro name
-local MACRO_ROW_HEIGHT = 84 -- name, description and three lines of macro text
-
-local HAS_MACRO_API = GetMacroIndexByName and GetMacroInfo and GetNumMacros and CreateMacro and EditMacro
-
-local function GetMacroSpellName(spell)
-    local spellID = spell.ids[1]
-    local name
-    if C_Spell and C_Spell.GetSpellName then
-        name = C_Spell.GetSpellName(spellID)
-    elseif GetSpellInfo then
-        name = GetSpellInfo(spellID)
-    end
-    if type(name) ~= "string" or isSecret(name) or name == "" then
-        return spell.name
-    end
-    return name
-end
-
-local function BuildMacroBody(entry)
-    return (entry.body:gsub(SPELL_PLACEHOLDER, function(number)
-        local spell = entry.spells[tonumber(number) or 0]
-        return spell and GetMacroSpellName(spell)
-    end))
-end
-
-local function IsMacroSpellKnown(spell)
-    for _, spellID in ipairs(spell.ids) do
-        if C_SpellBook.IsSpellKnown(spellID) then
-            return true
-        end
-    end
-    return false
-end
-
--- Returns the first of the entry's spells the player does not know, or nil if all are known.
-local function FirstUnknownSpell(entry)
-    for _, spell in ipairs(entry.spells) do
-        if not IsMacroSpellKnown(spell) then
-            return spell
-        end
-    end
-end
-
--- Catches mistakes in the MACROS table itself, so it runs once at load and the result is kept.
-local function GetMacroProblem(entry)
-    if entry.name:sub(1, #MACRO_PREFIX) ~= MACRO_PREFIX or #entry.name > MACRO_NAME_LIMIT then
-        return "macro '" .. entry.name .. "' needs a name starting with '" .. MACRO_PREFIX .. "' of "
-            .. MACRO_NAME_LIMIT .. " characters or fewer."
-    end
-    local body = BuildMacroBody(entry)
-    if body:find(SPELL_PLACEHOLDER) then
-        return "macro '" .. entry.name .. "' uses a {spellN} with no matching spell."
-    end
-    if #body > MACRO_BODY_LIMIT then
-        return "macro '" .. entry.name .. "' is longer than " .. MACRO_BODY_LIMIT .. " characters."
-    end
-end
-
-for _, entry in ipairs(MACROS) do
-    entry.icon = entry.icon or DEFAULT_MACRO_ICON
-    entry.problem = GetMacroProblem(entry)
-    if entry.problem then
-        Say(entry.problem)
-    end
-end
-
--- Returns status, detail, body, index. Status is one of:
---   "unavailable" (detail: what is wrong with the entry), "unlearned" (detail: what to learn),
---   "missing", "changed" or "installed" (body: our macro text; index: the player's macro, if any).
-local function GetMacroStatus(entry)
-    if entry.problem then
-        return "unavailable", entry.problem
-    end
-    local unknown = FirstUnknownSpell(entry)
-    if unknown then
-        return "unlearned", "learn " .. GetMacroSpellName(unknown) .. " first."
-    end
-    local body = BuildMacroBody(entry)
-    local index = GetMacroIndexByName(entry.name)
-    if not index or index == 0 then
-        return "missing", nil, body
-    end
-    local _, _, current = GetMacroInfo(index)
-    -- Compare without trailing whitespace in case the client stores a final newline.
-    if strtrim(current or "") ~= strtrim(body) then
-        return "changed", nil, body, index
-    end
-    return "installed", nil, body, index
-end
-
-local function FindMacro(key)
-    for _, entry in ipairs(MACROS) do
-        if entry.key == key then
-            return entry
-        end
-    end
-end
-
-local function RefreshMacrosPanel()
-    if not (macrosPanel and macrosPanel:IsShown()) then
-        return
-    end
-    for _, row in ipairs(macrosPanel.rows) do
-        local entry = row.entry
-        local button = row.button
-        local status, detail, body = GetMacroStatus(entry)
-        row.body:SetText(body or BuildMacroBody(entry))
-        if detail then
-            row.name:SetTextColor(0.5, 0.5, 0.5)
-            -- Chat messages start lowercase; the panel capitalizes them.
-            row.desc:SetText(status == "unavailable" and "Unavailable: " .. detail or (detail:gsub("^%l", strupper)))
-            row.desc:SetTextColor(0.5, 0.5, 0.5)
-            button:SetText("Create")
-            button:Disable()
-        else
-            row.name:SetTextColor(1, 0.82, 0)
-            row.desc:SetText(entry.desc)
-            row.desc:SetTextColor(1, 1, 1)
-            if status == "installed" then
-                button:SetText("Installed")
-                button:Disable()
-            else
-                button:SetText(status == "changed" and "Update" or "Create")
-                button:Enable()
-            end
-        end
-    end
-end
-
-local function InstallMacro(entry, confirmed)
-    if InCombatLockdown() then
-        Say("macros can't be created or changed in combat. Try again after the fight.")
-        return
-    end
-    local status, detail, body, index = GetMacroStatus(entry)
-    if detail then
-        Say(detail)
-        return
-    end
-
-    if status == "installed" then
-        Say("macro '" .. entry.name .. "' is already installed.")
-    elseif status == "changed" then
-        if not confirmed then
-            StaticPopup_Show("ESPIHUNTERTOOLS_UPDATE_MACRO", entry.name, nil, entry)
-            return
-        end
-        -- Keep the player's icon; replace only the text.
-        local _, icon = GetMacroInfo(index)
-        local ok = pcall(EditMacro, index, entry.name, icon or entry.icon, body)
-        if ok then
-            Say("updated macro '" .. entry.name .. "'.")
-        else
-            Say("could not update macro '" .. entry.name .. "'.")
-        end
-    else
-        local _, numCharacter = GetNumMacros()
-        local maxCharacter = MAX_CHARACTER_MACROS or 18
-        if (numCharacter or 0) >= maxCharacter then
-            Say("your character-specific macro tab is full (" .. maxCharacter .. "/" .. maxCharacter
-                .. "). Delete one in /macro, then try again.")
-            return
-        end
-        local ok, newIndex = pcall(CreateMacro, entry.name, entry.icon, body, true)
-        if ok and newIndex and newIndex ~= 0 then
-            Say("created macro '" .. entry.name .. "'. Drag it from the macro window (/macro) to your action bar.")
-            if PickupMacro then
-                PickupMacro(newIndex)
-            end
-        else
-            Say("could not create macro '" .. entry.name .. "'.")
-        end
-    end
-    RefreshMacrosPanel()
-end
-
--- Registers a Yes/No dialog with the settings every addon popup shares. onAccept gets the
--- dialog's (self, data) arguments.
-local function DefineYesNoPopup(name, text, onAccept)
-    StaticPopupDialogs[name] = {
-        text = text,
-        button1 = YES or "Yes",
-        button2 = NO or "No",
-        OnAccept = onAccept,
-        timeout = 0,
-        whileDead = true,
-        hideOnEscape = true,
-        preferredIndex = 3,
-    }
-end
-
-DefineYesNoPopup("ESPIHUNTERTOOLS_UPDATE_MACRO",
-    "Replace the text of your '%s' macro with the Espi Hunter Tools version? Your edits to it will be lost.",
-    function(_, entry)
-        InstallMacro(entry, true)
-    end)
-
-local function ListMacros()
-    for _, entry in ipairs(MACROS) do
-        local status, detail = GetMacroStatus(entry)
-        local text = status == "unavailable" and "unavailable"
-            or detail
-            or status == "installed" and "installed"
-            or status == "changed" and "differs from ours, create to update"
-            or "not created"
-        Say(entry.key .. " - " .. entry.name .. ": " .. entry.desc .. " (" .. text .. ")")
-    end
-end
-
-local function OnMacroButtonClick(button)
-    InstallMacro(button.entry)
-end
-
-local function ShowMacrosPanel()
-    if not macrosPanel then
-        macrosPanel = CreatePanel("EspiHunterToolsMacrosPanel", "Espi Hunter Tools Macros",
-            400, MACRO_LIST_TOP + 6 + #MACROS * MACRO_ROW_HEIGHT)
-        macrosPanel.rows = {}
-
-        for index, entry in ipairs(MACROS) do
-            local top = -MACRO_LIST_TOP - (index - 1) * MACRO_ROW_HEIGHT
-            local row = { entry = entry }
-
-            row.name = macrosPanel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-            row.name:SetPoint("TOPLEFT", 16, top)
-            row.name:SetText(entry.name)
-
-            row.desc = macrosPanel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-            row.desc:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -4)
-            row.desc:SetWidth(270)
-            row.desc:SetJustifyH("LEFT")
-
-            row.body = macrosPanel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-            row.body:SetPoint("TOPLEFT", row.desc, "BOTTOMLEFT", 6, -4)
-            row.body:SetWidth(264)
-            row.body:SetJustifyH("LEFT")
-
-            row.button = CreateFrame("Button", nil, macrosPanel, "UIPanelButtonTemplate")
-            row.button:SetSize(90, 22)
-            row.button:SetPoint("TOPRIGHT", -16, top + 2)
-            row.button.entry = entry
-            row.button:SetScript("OnClick", OnMacroButtonClick)
-
-            macrosPanel.rows[index] = row
-        end
-
-        -- Refresh on macro edits and on newly learned spells, but only while the panel is open.
-        macrosPanel:SetScript("OnShow", function(self)
-            self:RegisterEvent("UPDATE_MACROS")
-            self:RegisterEvent("SPELLS_CHANGED")
-        end)
-        macrosPanel:SetScript("OnHide", function(self)
-            self:UnregisterEvent("UPDATE_MACROS")
-            self:UnregisterEvent("SPELLS_CHANGED")
-        end)
-        macrosPanel:SetScript("OnEvent", RefreshMacrosPanel)
-    end
-    macrosPanel:Show()
-    RefreshMacrosPanel()
-end
-
-local function HandleMacrosCommand(argument)
-    if not HAS_MACRO_API then
-        Say("this client is missing the macro APIs this feature needs, so /espihunter macros is disabled.")
-        return
-    end
-    local subcommand, key = strsplit(" ", argument or "", 2)
-    key = key and strtrim(key)
-    if not subcommand or subcommand == "" then
-        ShowMacrosPanel()
-    elseif subcommand == "list" then
-        ListMacros()
-    elseif subcommand == "create" and key and key ~= "" then
-        local entry = FindMacro(key)
-        if entry then
-            InstallMacro(entry)
-        else
-            Say("no macro named '" .. key .. "'. Type /espihunter macros list.")
-        end
-    else
-        Say("usage: /espihunter macros [list | create <key>]")
-    end
-end
-
-DefineYesNoPopup("ESPIHUNTERTOOLS_OFFER_MACROS",
-    "Espi Hunter Tools can create ready-made macros for you. Open the macros window now?\n\n"
-        .. "You can open it any time with /eht macros.",
-    function()
-        ShowMacrosPanel()
-    end)
-
--- Offer the macros panel once per account, the first time a catalog macro can be created.
--- Waits (without marking the offer as made) while in combat or until a macro's spell is learned.
-local function MaybeOfferMacros()
-    if db.macrosOffered or not HAS_MACRO_API or InCombatLockdown() then
-        return
-    end
-    for _, entry in ipairs(MACROS) do
-        if GetMacroStatus(entry) == "missing" then
-            if StaticPopup_Show("ESPIHUNTERTOOLS_OFFER_MACROS") then
-                db.macrosOffered = true
-            end
-            return
-        end
-    end
-end
+-- Shared with Macros.lua, which loads after this file and adds ns.HandleMacrosCommand and
+-- ns.MaybeOfferMacros. ns.db is set in ADDON_LOADED.
+ns.enabled = true
+ns.Say, ns.isSecret, ns.CreatePanel = Say, isSecret, CreatePanel
+ns.CALL_PET, ns.ASPECT_OF_THE_CHEETAH, ns.HAWK_RANKS = CALL_PET, ASPECT_OF_THE_CHEETAH, HAWK_RANKS
 
 SLASH_ESPIHUNTER1 = "/espihunter"
 SLASH_ESPIHUNTER2 = "/eht"
@@ -717,27 +378,22 @@ SlashCmdList.ESPIHUNTER = function(input)
     elseif command == "links" then
         ShowSupportLinks()
     elseif command == "macros" then
-        HandleMacrosCommand(argument)
+        ns.HandleMacrosCommand(argument)
     else
         Say("commands: unlock, lock, scale <0.5-2>, sound on|off, reset, links, macros")
     end
 end
 
 -- Coalesce bursts of events (pet health, auras) into one refresh per frame.
-local dirty = false
 local throttle = CreateFrame("Frame")
 throttle:Hide()
 throttle:SetScript("OnUpdate", function(self)
     self:Hide()
-    dirty = false
     Refresh()
 end)
 
 local function QueueRefresh()
-    if not dirty then
-        dirty = true
-        throttle:Show()
-    end
+    throttle:Show()
 end
 
 local events = CreateFrame("Frame")
@@ -773,6 +429,7 @@ function eventHandlers.ADDON_LOADED(addonName)
     end
     EspiHunterToolsDB = EspiHunterToolsDB or {}
     db = EspiHunterToolsDB
+    ns.db = db
     for key, value in pairs(defaults) do
         if db[key] == nil then
             db[key] = value
@@ -783,7 +440,7 @@ function eventHandlers.ADDON_LOADED(addonName)
 end
 
 function eventHandlers.PLAYER_ENTERING_WORLD()
-    MaybeOfferMacros()
+    ns.MaybeOfferMacros()
     QueueRefresh()
 end
 

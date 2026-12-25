@@ -9,3 +9,4 @@
 ## X-Donate: https://venmo.com/u/Josh-Espinoza-18
 
 EspiHunterTools.lua
+Macros.lua

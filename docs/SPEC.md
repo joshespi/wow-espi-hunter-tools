@@ -1,6 +1,6 @@
 # Espi Hunter Tools - Behavior Spec
 
-Source of truth: `EspiHunterTools.lua`. Where this spec and the README disagree, the code wins (see Discrepancies). This spec covers every current feature, including `macros`.
+Source of truth: `EspiHunterTools.lua` (alerts, commands, support panel) and `Macros.lua` (section 5). Where this spec and the README disagree, the code wins (see Discrepancies). This spec covers every current feature, including `macros`.
 
 ## 1. Target and scope
 
@@ -48,7 +48,7 @@ Clear: a pet warning clears when its condition stops holding (pet summoned/reviv
 
 ### 2.3 Cheetah warnings (in combat only)
 
-No Cheetah warning shows out of combat. Requires Aspect of the Cheetah (5118) known; otherwise none. If `C_UnitAuras.GetPlayerAuraBySpellID` does not exist: none.
+No Cheetah warning shows out of combat. Requires Aspect of the Cheetah (5118) known; otherwise none. If `C_UnitAuras.GetPlayerAuraBySpellID` does not exist, the aura counts as unreadable: `cheetahUnknown` unless Cheetah is recorded as off (below).
 
 In combat:
 
@@ -70,7 +70,7 @@ The addon never removes Cheetah itself; that needs a player action.
 
 ### 2.5 Presentation, fade, sound
 
-- When the panel goes from hidden to shown it fades in over 0.15 s.
+- When the panel goes from hidden to shown it fades in over 0.15 s, using the panel's own animation (not `UIFrameFadeIn`).
 - Sound (`SOUNDKIT.RAID_WARNING`) plays only if `db.sound` is true, and only when the panel appears or the combination of warnings changes (the first/second keys). Re-evaluating the same combination does not replay. Hiding the panel forgets the combination, so a returning warning alerts again.
 
 ### 2.6 Refresh triggers
@@ -130,7 +130,7 @@ Catalog, five entries (one line per `/` below):
 | Key | Name | Description | Body | Spells (`{spellN}`) |
 |---|---|---|---|---|
 | mark | `EHT Mark` | Send pet and cast Hunter's Mark | `#showtooltip {spell1}` / `/petattack` / `/cast {spell1}` | 1: Hunter's Mark (1130, 14323, 14324, 14325) |
-| aspect | `EHT Aspect` | Hawk in combat, Cheetah out of combat | `#showtooltip` / `/cast [combat] !{spell1}` / `/cast [nocombat] !{spell2}` | 1: Aspect of the Hawk (13165, 14318, 14319, 14320, 14321, 14322, 25296); 2: Aspect of the Cheetah (5118) |
+| aspect | `EHT Aspect` | Hawk in combat, Cheetah out of combat | `#showtooltip` / `/cast [combat] !{spell1}` / `/cast [nocombat] !{spell2}` | 1: Aspect of the Hawk (13165, 14318, 14319, 14320, 14321, 14322, 25296, 27044); 2: Aspect of the Cheetah (5118) |
 | trap | `EHT Trap` | Set pet passive and cast Freezing Trap | `#showtooltip {spell1}` / `/petpassive` / `/cast {spell1}` | 1: Freezing Trap (1499, 14310, 14311) |
 | pet | `EHT Pet` | Pet attacks; hold Shift to call it back | `/petattack [nomod:shift]` / `/petfollow [mod:shift]` | 1: Call Pet (883), required but not cast |
 | mend | `EHT Mend` | Revive Pet if dead or missing, otherwise Mend Pet | `#showtooltip` / `/cast [@pet,dead][nopet] {spell2}; {spell1}` | 1: Mend Pet (136, 3111, 3661, 3662, 13542, 13543, 13544); 2: Revive Pet (982) |
@@ -141,7 +141,7 @@ Catalog, five entries (one line per `/` below):
 - `EHT Pet` casts no spell. It lists Call Pet only so that it stays `unlearned`, and does not trigger the first-load offer (5.5), until the player can have a pet. It shows the default question-mark icon.
 - `EHT Mend` stays `unlearned` until both Mend Pet and Revive Pet are known. With no pet out it casts Revive Pet, because a dead pet whose corpse is gone may no longer be reported as a pet. If the pet is only dismissed, that cast fails.
 - Ownership rule: the addon only creates, reads or edits macros whose name exactly matches a catalog entry, and every catalog name must start with `EHT ` and be at most 16 characters. Macro names are a public contract: renaming one orphans players' existing copies, so names must not change after release.
-- Validation: a catalog entry whose name breaks the prefix/length rule, whose body has a `{spellN}` with no matching spell (or a bare `{spell}`), or whose built body exceeds 255 characters, is `unavailable`; the problem is printed in chat once at load and again when the entry is used. This is a developer safeguard; shipped entries must pass.
+- Validation: a catalog entry whose name breaks the prefix/length rule, whose body has a `{spellN}` with no matching spell (or a bare `{spell}`), or whose built body exceeds 255 characters, is `unavailable`. Name and placeholder problems are printed in chat once at load and again when the entry is used. Length depends on localized spell names, which may not be available at load, so it is checked and reported only when the entry is used. This is a developer safeguard; shipped entries must pass.
 - Lookup is by exact name through the client, which searches both macro tabs. Created macros go to the character tab.
 
 ### 5.3 Install / update rules
@@ -197,8 +197,4 @@ On each `PLAYER_ENTERING_WORLD`, if `db.macrosOffered` is false, the macro API e
 
 ## Discrepancies (code vs README/docs)
 
-- README "Before uploading" names `EspiHunterTools-0.1.0.zip`; the `.toc` version is 0.2.2.
-- README says the happiness reminder clears when the game reports green. The code clears it for any value other than red/yellow, including an unreadable one.
-- README does not state that a dead pet gives no warning out of combat, or that Cheetah is checked only in combat (the first is implied by "In combat"; the second is only implied).
 - The `.toc` Notes line does not mention the support panel or macros; README and CHANGELOG do cover macros.
-- README says `links` shows "Discord and donation links"; Discord is a support link and the other three are donation options (BTC is an address, not a link).
