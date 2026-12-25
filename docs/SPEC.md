@@ -1,6 +1,6 @@
 # Espi Hunter Tools - Behavior Spec
 
-Source of truth: `EspiHunterTools.lua` (alerts, commands, support panel) and `Macros.lua` (section 5). Where this spec and the README disagree, the code wins (see Discrepancies). This spec covers every current feature, including `macros`.
+Source of truth: `EspiHunterTools.lua` (alerts, commands, support panel) and `Macros.lua` (section 5). Where this spec and the README disagree, the code wins. This spec covers every current feature, including `macros`.
 
 ## 1. Target and scope
 
@@ -114,7 +114,7 @@ The `.toc` carries `X-Discord` (Discord) and `X-Donate` (Venmo, the primary dona
 
 ## 5. Macros (`/espihunter macros`)
 
-Creates ready-made macros from a built-in catalog. Saves one flag, `macrosOffered` (5.5). Needs the client macro API (`GetMacroIndexByName`, `GetMacroInfo`, `GetNumMacros`, `CreateMacro`, `EditMacro`); if any is missing, every `macros` form prints `this client is missing the macro APIs this feature needs, so /espihunter macros is disabled.` and does nothing else.
+Creates ready-made macros from a built-in catalog. Saves one flag, `macrosOffered` (5.5). Needs the client macro API (`GetMacroIndexByName`, `GetMacroInfo`, `GetNumMacros`, `CreateMacro`, `EditMacro`); if any is missing, every `macros` form prints `this client is missing the macro APIs this feature needs, so /espihunter macros is disabled.` and does nothing else. If `Macros.lua` itself did not load (for example the addon was updated while the game was running), every `macros` form prints `the macros feature did not load. Restart the game, then try again.` and the first-load offer (5.5) is skipped; alerts still work.
 
 ### 5.1 Commands
 
@@ -194,7 +194,3 @@ On each `PLAYER_ENTERING_WORLD`, if `db.macrosOffered` is false, the macro API e
 - Warnings for other aspects or buffs; any tracking beyond pet state and Cheetah.
 - Macro deletion, general (account-wide) macros, macros outside the `EHT ` prefix.
 - Localization of addon messages (only the macro spell name is localized).
-
-## Discrepancies (code vs README/docs)
-
-- The `.toc` Notes line does not mention the support panel or macros; README and CHANGELOG do cover macros.

@@ -1,4 +1,4 @@
-local ADDON_NAME, ns = ... -- ns is shared with Macros.lua
+local ADDON_NAME, ns = ...
 local _, class = UnitClass("player")
 if class ~= "HUNTER" then
     return
@@ -36,8 +36,7 @@ panel:EnableMouse(false)
 panel:RegisterForDrag("LeftButton")
 panel:Hide()
 
--- The panel's own fade, rather than UIFrameFadeIn, which shares a frame list with Blizzard's UI.
--- It never changes the panel's own alpha (1), so the panel is opaque whenever the fade is not playing.
+-- Not UIFrameFadeIn, which shares a frame list with Blizzard's UI.
 local fadeIn = panel:CreateAnimationGroup()
 local fadeInAlpha = fadeIn:CreateAnimation("Alpha")
 fadeInAlpha:SetFromAlpha(0)
@@ -88,7 +87,6 @@ local function HidePanel()
     panel:Hide()
 end
 
--- Fills the panel with one or two lines and sizes it to fit.
 local function SetContent(first, second)
     SetLine(lines[1], first)
     if second then
@@ -212,7 +210,7 @@ end
 
 -- Warns only in combat, but reads the aura out of combat too and remembers any readable result, so
 -- we enter combat (and keep going once data turns restricted) knowing whether Cheetah is on.
-local function GetCheetahWarning(inCombat)
+local function UpdateCheetahWarning(inCombat)
     if not C_SpellBook.IsSpellKnown(ASPECT_OF_THE_CHEETAH) then
         return
     end
@@ -238,7 +236,7 @@ local function Refresh()
     end
 
     local inCombat = InCombatLockdown()
-    ShowWarnings(GetPetWarning(inCombat), GetCheetahWarning(inCombat))
+    ShowWarnings(GetPetWarning(inCombat), UpdateCheetahWarning(inCombat))
 end
 
 -- Position, scale and lock state.
@@ -337,8 +335,8 @@ local function ShowSupportLinks()
     supportPanel:Show()
 end
 
--- Shared with Macros.lua, which loads after this file and adds ns.HandleMacrosCommand and
--- ns.MaybeOfferMacros. ns.db is set in ADDON_LOADED.
+-- Shared with Macros.lua, which loads next and adds HandleMacrosCommand and MaybeOfferMacros. Both can
+-- be missing if the addon was updated while the game was running.
 ns.enabled = true
 ns.Say, ns.isSecret, ns.CreatePanel = Say, isSecret, CreatePanel
 ns.CALL_PET, ns.ASPECT_OF_THE_CHEETAH, ns.HAWK_RANKS = CALL_PET, ASPECT_OF_THE_CHEETAH, HAWK_RANKS
@@ -378,7 +376,11 @@ SlashCmdList.ESPIHUNTER = function(input)
     elseif command == "links" then
         ShowSupportLinks()
     elseif command == "macros" then
-        ns.HandleMacrosCommand(argument)
+        if ns.HandleMacrosCommand then
+            ns.HandleMacrosCommand(argument)
+        else
+            Say("the macros feature did not load. Restart the game, then try again.")
+        end
     else
         Say("commands: unlock, lock, scale <0.5-2>, sound on|off, reset, links, macros")
     end
@@ -429,7 +431,6 @@ function eventHandlers.ADDON_LOADED(addonName)
     end
     EspiHunterToolsDB = EspiHunterToolsDB or {}
     db = EspiHunterToolsDB
-    ns.db = db
     for key, value in pairs(defaults) do
         if db[key] == nil then
             db[key] = value
@@ -440,8 +441,10 @@ function eventHandlers.ADDON_LOADED(addonName)
 end
 
 function eventHandlers.PLAYER_ENTERING_WORLD()
-    ns.MaybeOfferMacros()
-    QueueRefresh()
+    QueueRefresh() -- first, so a macros error cannot block the alerts
+    if ns.MaybeOfferMacros then
+        ns.MaybeOfferMacros(db)
+    end
 end
 
 events:SetScript("OnEvent", function(_, event, ...)

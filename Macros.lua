@@ -7,7 +7,6 @@ end
 
 local Say, isSecret, CreatePanel = ns.Say, ns.isSecret, ns.CreatePanel
 local CALL_PET, ASPECT_OF_THE_CHEETAH, HAWK_RANKS = ns.CALL_PET, ns.ASPECT_OF_THE_CHEETAH, ns.HAWK_RANKS
--- Read ns.db at call time, never copy it here: it is only set once saved data has loaded.
 
 -- Ready-made macros. The addon only touches macros named with MACRO_PREFIX; the names are a
 -- public contract, since renaming one orphans players' existing copies. Each entry lists the
@@ -92,9 +91,7 @@ local function FirstUnknownSpell(entry)
     end
 end
 
--- Catches mistakes in the MACROS table itself, so it runs once at load and the result is kept.
--- Length is checked in GetMacroStatus instead: it depends on localized spell names, which may not
--- be available yet at load.
+-- Runs once at load. GetMacroStatus checks length, since localized spell names may not be ready yet.
 local function GetMacroProblem(entry)
     if entry.name:sub(1, #MACRO_PREFIX) ~= MACRO_PREFIX or #entry.name > MACRO_NAME_LIMIT then
         return "macro '" .. entry.name .. "' needs a name starting with '" .. MACRO_PREFIX .. "' of "
@@ -149,6 +146,14 @@ local function FindMacro(key)
     end
 end
 
+local BUTTON_STATES = {
+    unavailable = { text = "Create", enabled = false },
+    unlearned = { text = "Create", enabled = false },
+    missing = { text = "Create", enabled = true },
+    changed = { text = "Update", enabled = true },
+    installed = { text = "Installed", enabled = false },
+}
+
 local function RefreshMacrosPanel()
     if not (macrosPanel and macrosPanel:IsShown()) then
         return
@@ -168,8 +173,9 @@ local function RefreshMacrosPanel()
             row.desc:SetText(entry.desc)
             row.desc:SetTextColor(1, 1, 1)
         end
-        button:SetText(status == "installed" and "Installed" or status == "changed" and "Update" or "Create")
-        if status == "missing" or status == "changed" then
+        local state = BUTTON_STATES[status]
+        button:SetText(state.text)
+        if state.enabled then
             button:Enable()
         else
             button:Disable()
@@ -340,14 +346,14 @@ DefineYesNoPopup("ESPIHUNTERTOOLS_OFFER_MACROS",
 
 -- Offer the macros panel once per account, the first time a catalog macro can be created.
 -- Waits (without marking the offer as made) while in combat or until a macro's spell is learned.
-function ns.MaybeOfferMacros()
-    if ns.db.macrosOffered or not HAS_MACRO_API or InCombatLockdown() then
+function ns.MaybeOfferMacros(db)
+    if db.macrosOffered or not HAS_MACRO_API or InCombatLockdown() then
         return
     end
     for _, entry in ipairs(MACROS) do
         if GetMacroStatus(entry) == "missing" then
             if StaticPopup_Show("ESPIHUNTERTOOLS_OFFER_MACROS") then
-                ns.db.macrosOffered = true
+                db.macrosOffered = true
             end
             return
         end
