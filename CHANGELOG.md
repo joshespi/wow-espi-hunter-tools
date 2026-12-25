@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1
+
+- Alerts keep working if the macros feature fails to load, for example when the addon is updated while the game is running. `/espihunter macros` then asks you to restart the game.
+- Added the highest rank of Aspect of the Hawk to `EHT Aspect`.
+- Alerts now use their own fade animation instead of one shared with Blizzard's UI.
+- The addon description now mentions the macros and support panel.
+
 ## 0.5.0
 
 - New macros: `EHT Pet` (your pet attacks; hold Shift to call it back) and `EHT Mend` (casts Revive Pet if your pet is dead or missing, otherwise Mend Pet).

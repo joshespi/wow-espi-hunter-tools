@@ -2,9 +2,9 @@
 
 A Hunter addon for World of Warcraft: Forever 1.60.1.
 
-- **Pet status.** In combat, the addon warns when your pet is dead or missing. Missing-pet alerts start after you learn Call Pet.
-- **Pet happiness.** A living, summoned pet at yellow (Content) or red (Unhappy) triggers a feeding reminder in and out of combat. The reminder clears when the game reports green (Happy).
-- **Aspect of the Cheetah.** The addon warns if Cheetah is active when combat starts or if you turn it on during combat. If the client withholds the aura state, the alert asks you to check your buff bar. Dropping the aspect takes a player action.
+- **Pet status.** In combat, the addon warns when your pet is dead or missing. Missing-pet alerts start after you learn Call Pet. Out of combat, neither alert shows.
+- **Pet happiness.** A living, summoned pet at yellow (Content) or red (Unhappy) triggers a feeding reminder in and out of combat. The reminder clears when the game reports green (Happy), or when happiness cannot be read.
+- **Aspect of the Cheetah.** The addon warns if Cheetah is active when combat starts or if you turn it on during combat. It never warns out of combat. If the client withholds the aura state, the alert asks you to check your buff bar. Dropping the aspect takes a player action.
 
 ## Install
 
@@ -18,7 +18,7 @@ Type `/espihunter` (or `/eht`) in chat.
 - `scale <0.5-2>`: resize the alert.
 - `sound on|off`: play a sound when a new warning appears. Off by default.
 - `reset`: restore the default position, scale and sound setting.
-- `links`: show copyable Discord and donation links in-game.
+- `links`: show copyable support (Discord) and donation (Venmo, GitHub Sponsors, Bitcoin address) details in-game.
 - `macros`: open a panel to create ready-made Hunter macros; also `macros list` and `macros create <key>`.
 
 Alerts are hidden while you are dead, on a flight path or in a vehicle.
@@ -53,7 +53,7 @@ On a Hunter who knows Call Pet and Aspect of the Cheetah, check these in the liv
 2. With a living pet at yellow or red happiness, check for a feeding reminder. Feed it until the default pet indicator turns green and check that the alert clears.
 3. Enter combat with Cheetah already active. Press the macro in combat and check that the buff drops. Leave combat, then start a fresh fight with Cheetah off and press the macro to confirm it stays off. Try the alert outdoors and in an instance to check how aura restrictions affect it.
 4. Type `/eht links`. Check that the panel opens, that each field copies with Ctrl+C, that typing does not change a field, and that Escape closes the panel.
-5. Type `/eht macros`. On a fresh Hunter, create `EHT Mark` and check that it appears in `/macro`, the pet attacks and Hunter's Mark is applied. Open the panel again and check that it shows Installed. Edit the macro by hand and check that it shows Update and asks to confirm. Try to create it in combat and check that it is refused cleanly. With a full character macro tab, check for a clear error. On a level 1 Hunter without Hunter's Mark, check that the entry is greyed out.
+5. Type `/eht macros`. On a fresh Hunter, create `EHT Mark` and check that it appears in `/macro`, the pet attacks and Hunter's Mark is applied. Open the panel again and check that it shows Installed. Edit the macro by hand and give it a custom icon, and check that it shows Update and asks to confirm. Accept and check that the text is replaced and the name and icon stay. Try to create it in combat and check that it is refused cleanly. With a full character macro tab, check for a clear error. On a level 1 Hunter without Hunter's Mark, check that the entry is greyed out.
 6. Create `EHT Aspect`. Out of combat, press it and check that Cheetah turns on (and pressing again does not turn it off). In combat, press it and check that Hawk turns on. Check the icon shows the spell the next press will cast. Before level 20 (no Cheetah), check that the entry says to learn Aspect of the Cheetah.
 7. Create `EHT Trap`. Press it and check that the pet goes passive and Freezing Trap is placed.
 8. Create `EHT Pet`. With a target, press it and check that the pet attacks. Hold Shift and press it and check that the pet follows you. Hold Ctrl or Alt and press it and check that the pet still attacks. On a Hunter without Call Pet, check that the entry says to learn Call Pet.
