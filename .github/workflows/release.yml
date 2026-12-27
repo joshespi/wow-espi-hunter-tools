@@ -20,4 +20,4 @@ jobs:
           fetch-depth: 0
 
       - name: Package and upload to CurseForge + GitHub
-        uses: BigWigsMods/packager@v2
+        uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812 # v2.7.0

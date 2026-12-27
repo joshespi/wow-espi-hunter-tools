@@ -175,11 +175,7 @@ local function RefreshMacrosPanel()
         end
         local state = BUTTON_STATES[status]
         button:SetText(state.text)
-        if state.enabled then
-            button:Enable()
-        else
-            button:Disable()
-        end
+        button:SetEnabled(state.enabled)
     end
 end
 
@@ -321,11 +317,11 @@ function ns.HandleMacrosCommand(argument)
     end
     local subcommand, key = strsplit(" ", argument or "", 2)
     key = key and strtrim(key)
-    if not subcommand or subcommand == "" then
+    if subcommand == "" then
         ShowMacrosPanel()
     elseif subcommand == "list" then
         ListMacros()
-    elseif subcommand == "create" and key and key ~= "" then
+    elseif subcommand == "create" and key then
         local entry = FindMacro(key)
         if entry then
             InstallMacro(entry)
@@ -340,9 +336,7 @@ end
 DefineYesNoPopup("ESPIHUNTERTOOLS_OFFER_MACROS",
     "Espi Hunter Tools can create ready-made macros for you. Open the macros window now?\n\n"
         .. "You can open it any time with /eht macros.",
-    function()
-        ShowMacrosPanel()
-    end)
+    ShowMacrosPanel)
 
 -- Offer the macros panel once per account, the first time a catalog macro can be created.
 -- Waits (without marking the offer as made) while in combat or until a macro's spell is learned.

@@ -64,7 +64,6 @@ local warnings = {
     content = { text = "Feed your pet - content (yellow)", color = YELLOW },
     unhappy = { text = "Feed your pet - unhappy (red)", color = ORANGE },
     cheetah = { text = "Drop Aspect of the Cheetah", color = RED },
-    cheetahUnknown = { text = "Check Cheetah - buff data restricted", color = YELLOW },
 }
 local PREVIEW = { text = "Espi Hunter Tools - drag to move", color = YELLOW }
 
@@ -79,10 +78,14 @@ local function PlayAlertSound()
     end
 end
 
-local lastKey -- the set of warnings on screen; nil whenever the panel is hidden
+local lastFirst, lastSecond -- the warnings on screen; nil whenever the panel is hidden
+
+local function IsNewWarning(warning)
+    return warning and warning ~= lastFirst and warning ~= lastSecond
+end
 
 local function HidePanel()
-    lastKey = nil
+    lastFirst, lastSecond = nil, nil
     fadeIn:Stop()
     panel:Hide()
 end
@@ -113,12 +116,11 @@ local function ShowWarnings(petWarning, cheetahWarning)
     local second = petWarning and cheetahWarning
     SetContent(warnings[first], second and warnings[second])
 
-    -- Play the sound only when the set of warnings changes.
-    local key = first .. "/" .. (second or "")
-    if key ~= lastKey then
+    -- Play the sound only when a warning is added, not when one clears.
+    if IsNewWarning(first) or IsNewWarning(second) then
         PlayAlertSound()
     end
-    lastKey = key
+    lastFirst, lastSecond = first, second
 
     if not panel:IsShown() then
         panel:Show()
@@ -158,6 +160,14 @@ local function GetPetWarning(inCombat)
     end
 end
 
+-- Coalesce bursts of events (pet health, auras) into one refresh per frame.
+local throttle = CreateFrame("Frame")
+throttle:Hide()
+
+local function QueueRefresh()
+    throttle:Show()
+end
+
 -- Aura data can be restricted in combat, so remember Cheetah's state from what we last could read:
 -- the aura itself out of combat, and aspect casts (which stay readable) in combat. Casting another
 -- aspect replaces Cheetah.
@@ -171,17 +181,23 @@ local OTHER_ASPECTS = {
 for _, spellID in ipairs(HAWK_RANKS) do
     OTHER_ASPECTS[spellID] = true
 end
-local cheetahOff = false -- true once we know Cheetah is not active
+local cheetahOn -- last known state: true, false, or nil when we have never been able to tell
+
+-- While the aura is unreadable we cannot see Cheetah being cancelled, so an alert based on the last
+-- known state shows for a few seconds instead of staying up for the whole fight.
+local CHEETAH_ALERT_SECONDS = 5
+local cheetahAlertEnds -- when that alert expires; nil until it starts
 
 local function OnPlayerCast(spellID)
     if isSecret(spellID) then
         return false
     end
     if spellID == ASPECT_OF_THE_CHEETAH then
-        cheetahOff = false
+        cheetahOn = true
+        cheetahAlertEnds = nil -- newly cast, so alert again
         return true
     elseif OTHER_ASPECTS[spellID] then
-        cheetahOff = true
+        cheetahOn = false
         return true
     end
     return false
@@ -208,22 +224,41 @@ local function ReadCheetahAura(inCombat)
     return false
 end
 
--- Warns only in combat, but reads the aura out of combat too and remembers any readable result, so
--- we enter combat (and keep going once data turns restricted) knowing whether Cheetah is on.
-local function UpdateCheetahWarning(inCombat)
-    if not C_SpellBook.IsSpellKnown(ASPECT_OF_THE_CHEETAH) then
-        return
-    end
+-- Runs on every refresh, in or out of combat and even while alerts are hidden, and remembers any
+-- readable result, so we enter combat (and keep going once data turns restricted) knowing whether
+-- Cheetah is on. Returns what ReadCheetahAura returned.
+local function TrackCheetah(inCombat)
     local active = ReadCheetahAura(inCombat)
     if active ~= nil then
-        cheetahOff = not active
+        cheetahOn = active
     end
-    if inCombat and not cheetahOff then
-        return active and "cheetah" or "cheetahUnknown"
+    if not inCombat then
+        cheetahAlertEnds = nil
     end
+    return active
+end
+
+local function GetCheetahWarning(inCombat, active)
+    if not (inCombat and cheetahOn and C_SpellBook.IsSpellKnown(ASPECT_OF_THE_CHEETAH)) then
+        return
+    end
+    if active == nil then
+        local now = GetTime()
+        if not cheetahAlertEnds then
+            cheetahAlertEnds = now + CHEETAH_ALERT_SECONDS
+            C_Timer.After(CHEETAH_ALERT_SECONDS + 0.1, QueueRefresh)
+        end
+        if now >= cheetahAlertEnds then
+            return
+        end
+    end
+    return "cheetah"
 end
 
 local function Refresh()
+    local inCombat = InCombatLockdown()
+    local cheetahActive = TrackCheetah(inCombat) -- before the early returns, so the state stays current
+
     if unlocked then
         ShowPreview()
         return
@@ -235,9 +270,13 @@ local function Refresh()
         return
     end
 
-    local inCombat = InCombatLockdown()
-    ShowWarnings(GetPetWarning(inCombat), UpdateCheetahWarning(inCombat))
+    ShowWarnings(GetPetWarning(inCombat), GetCheetahWarning(inCombat, cheetahActive))
 end
+
+throttle:SetScript("OnUpdate", function(self)
+    self:Hide()
+    Refresh()
+end)
 
 -- Position, scale and lock state.
 local function ApplyPosition()
@@ -273,10 +312,6 @@ local supportLinks = {
 local supportPanel
 local SUPPORT_LIST_TOP = 58 -- distance from the panel top to the first label
 local SUPPORT_ROW_HEIGHT = 48 -- label plus copy box
-
-local function HighlightAll(box)
-    box:HighlightText()
-end
 
 local function ClearHighlight(box)
     box:HighlightText(0, 0)
@@ -325,7 +360,7 @@ local function ShowSupportLinks()
             box:SetText(link.value)
             box:SetCursorPosition(0)
             box.value = link.value
-            box:SetScript("OnEditFocusGained", HighlightAll)
+            box:SetScript("OnEditFocusGained", box.HighlightText)
             box:SetScript("OnEditFocusLost", ClearHighlight)
             box:SetScript("OnTextChanged", RestoreValue)
             box:SetScript("OnEnterPressed", box.ClearFocus)
@@ -386,18 +421,6 @@ SlashCmdList.ESPIHUNTER = function(input)
     end
 end
 
--- Coalesce bursts of events (pet health, auras) into one refresh per frame.
-local throttle = CreateFrame("Frame")
-throttle:Hide()
-throttle:SetScript("OnUpdate", function(self)
-    self:Hide()
-    Refresh()
-end)
-
-local function QueueRefresh()
-    throttle:Show()
-end
-
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -423,6 +446,11 @@ function eventHandlers.UNIT_SPELLCAST_SUCCEEDED(_, _, spellID)
     if OnPlayerCast(spellID) then
         QueueRefresh()
     end
+end
+
+function eventHandlers.PLAYER_DEAD()
+    cheetahOn = false -- death removes aspects, and we may not be able to read that
+    QueueRefresh()
 end
 
 function eventHandlers.ADDON_LOADED(addonName)

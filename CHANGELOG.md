@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2
+
+- Removed the "Check Cheetah - buff data restricted" alert, which could stay up for a whole fight. When the client hides aura data in combat, the addon now shows "Drop Aspect of the Cheetah" for 5 seconds if Cheetah was last known to be on, and nothing otherwise.
+- The optional alert sound now plays only when a new warning appears, not when one of two warnings clears.
+
 ## 0.5.1
 
 - Alerts keep working if the macros feature fails to load, for example when the addon is updated while the game is running. `/espihunter macros` then asks you to restart the game.

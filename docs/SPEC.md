@@ -6,7 +6,7 @@ Source of truth: `EspiHunterTools.lua` (alerts, commands, support panel) and `Ma
 
 - Client: World of Warcraft: Forever 1.60.1 (`## Interface: 16001`).
 - Hunters only. For any other class the addon does nothing and prints nothing: no panel, no slash commands, no saved data written.
-- The addon needs `C_PetInfo.GetPetHappiness`, `C_SpellBook.IsSpellKnown` and `C_SpellBook`. If any is missing, it prints one chat line at load ("this client is missing the pet or spellbook APIs the addon needs, so it is disabled.") and then does nothing else, including no slash commands.
+- The addon needs `C_PetInfo.GetPetHappiness` and `C_SpellBook.IsSpellKnown`. If either is missing, it prints one chat line at load ("this client is missing the pet or spellbook APIs the addon needs, so it is disabled.") and then does nothing else, including no slash commands.
 - Chat output is prefixed `Espi Hunter Tools:` (colored).
 
 ### Restricted APIs
@@ -15,7 +15,7 @@ The client may withhold ("secret") values. The addon must never error or warn on
 
 - `issecretvalue` is used on `UnitExists("pet")`, `UnitIsDead("pet")`, `GetPetHappiness()`, the aura lookup result, cast spell IDs, and localized spell names. If the function does not exist, nothing is treated as secret.
 - Aura lookup (`C_UnitAuras.GetPlayerAuraBySpellID`) runs under `pcall`; an error is treated like a secret result.
-- `C_Secrets.ShouldSpellAuraBeSecret(5118)` is consulted only when the aura lookup returns nothing readable-and-absent (see 2.3).
+- `C_Secrets.ShouldSpellAuraBeSecret(5118)` is consulted only in combat, when the aura lookup succeeds but returns nothing (see 2.3).
 - Cast events (`UNIT_SPELLCAST_SUCCEEDED`) stay readable and are used to track aspect switches.
 
 ## 2. Warnings
@@ -29,7 +29,6 @@ Alerts show in one panel (380 wide, near top-center by default, `HIGH` strata, c
 | content | Feed your pet - content (yellow) | yellow |
 | unhappy | Feed your pet - unhappy (red) | orange |
 | cheetah | Drop Aspect of the Cheetah | red |
-| cheetahUnknown | Check Cheetah - buff data restricted | yellow |
 
 ### 2.1 Global suppression
 
@@ -48,17 +47,19 @@ Clear: a pet warning clears when its condition stops holding (pet summoned/reviv
 
 ### 2.3 Cheetah warnings (in combat only)
 
-No Cheetah warning shows out of combat. Requires Aspect of the Cheetah (5118) known; otherwise none. If `C_UnitAuras.GetPlayerAuraBySpellID` does not exist, the aura counts as unreadable: `cheetahUnknown` unless Cheetah is recorded as off (below).
+No Cheetah warning shows out of combat. Requires Aspect of the Cheetah (5118) known; otherwise none. If `C_UnitAuras.GetPlayerAuraBySpellID` does not exist, the aura counts as unreadable.
 
 In combat:
 
-- Aura lookup readable and present: `cheetah`.
-- Lookup errored or returned a secret value: `cheetahUnknown`, unless Cheetah is recorded as off (below), then none.
-- Lookup readable and absent: none if `ShouldSpellAuraBeSecret(5118)` is false (Cheetah is off). If it is true, the absence may just mean the aura is hidden: `cheetahUnknown` unless Cheetah is recorded as off.
+- Aura readable and present: `cheetah`, for as long as it stays active.
+- Aura readable and absent, with `ShouldSpellAuraBeSecret(5118)` false: none (Cheetah is off).
+- Aura unreadable (lookup errored, returned a secret value, or returned nothing while `ShouldSpellAuraBeSecret(5118)` is true): use the last known state. On: `cheetah` for 5 seconds, then none. Off or never known: none.
 
-Off record: an in-memory flag (not saved), unset at load. It is set from every readable aura result, in or out of combat: present clears it, absent sets it (in combat, only when the absence is trusted per the rule above). Out of combat every refresh reads the aura, so the player enters combat with an accurate record. Casts also update it, since they stay readable when auras do not: a successful player cast of Aspect of the Cheetah clears it; a successful cast of any listed other aspect sets it. Listed spell IDs: Beast 13161, Monkey 13163, Pack 13159, Hawk 13165 14318 14319 14320 14321 14322 25296 27044, Wild 20043 20190 27045, Viper 34074. A secret cast spell ID is ignored. Only a recognized cast queues a refresh from that event.
+The 5 seconds run once per combat, starting when the alert first shows, and restart if Cheetah is cast again. The alert is timed because dropping Cheetah without a cast (`/cancelaura`, as in the README macro, or right-clicking the buff) cannot be seen while auras are unreadable.
 
-Known limit: dropping Cheetah in combat without a cast (for example `/cancelaura`, as in the README macro, or right-clicking the buff) does not update the record. If aura data is restricted at that point, `cheetahUnknown` stays up until another aspect is cast or combat ends.
+Last known state: in memory (not saved), unknown at load. It is set from every readable aura result, in or out of combat. Every refresh reads the aura, including while warnings are suppressed (2.1) or the panel is unlocked, so the player normally enters combat with an accurate record. Casts also update it: a successful player cast of Aspect of the Cheetah sets it on; a successful cast of any listed other aspect sets it off. Player death also sets it off. Listed spell IDs: Beast 13161, Monkey 13163, Pack 13159, Hawk 13165 14318 14319 14320 14321 14322 25296 27044, Wild 20043 20190 27045, Viper 34074. A secret cast spell ID is ignored. Only a recognized cast queues a refresh from that event.
+
+Known limit: if the state was never readable (for example after `/reload` in combat), an active Cheetah gives no alert until combat ends or it is cast again.
 
 The addon never removes Cheetah itself; that needs a player action.
 
@@ -70,12 +71,12 @@ The addon never removes Cheetah itself; that needs a player action.
 
 ### 2.5 Presentation, fade, sound
 
-- When the panel goes from hidden to shown it fades in over 0.15 s, using the panel's own animation (not `UIFrameFadeIn`).
-- Sound (`SOUNDKIT.RAID_WARNING`) plays only if `db.sound` is true, and only when the panel appears or the combination of warnings changes (the first/second keys). Re-evaluating the same combination does not replay. Hiding the panel forgets the combination, so a returning warning alerts again.
+- When a warning takes the panel from hidden to shown it fades in over 0.15 s, using the panel's own animation (not `UIFrameFadeIn`). The unlocked preview does not fade.
+- Sound (`SOUNDKIT.RAID_WARNING`) plays only if `db.sound` is true, and only when a warning appears that was not already on screen. Re-evaluating the same warnings, or one of two clearing, does not play it. Hiding the panel forgets what was shown, so a returning warning alerts again.
 
 ### 2.6 Refresh triggers
 
-Refresh is queued, and coalesced to at most one per rendered frame, on: `PLAYER_ENTERING_WORLD`, `PLAYER_REGEN_DISABLED/ENABLED`, `PLAYER_DEAD/ALIVE/UNGHOST`, `PLAYER_CONTROL_LOST/GAINED`, `SPELLS_CHANGED`, `UNIT_PET` (player), `UNIT_HEALTH` (pet), `UNIT_HAPPINESS` (pet), `UNIT_AURA` (player), `UNIT_ENTERED_VEHICLE`/`UNIT_EXITED_VEHICLE` (player), and recognized aspect casts. There is no polling.
+Refresh is queued, and coalesced to at most one per rendered frame, on: `PLAYER_ENTERING_WORLD`, `PLAYER_REGEN_DISABLED/ENABLED`, `PLAYER_DEAD/ALIVE/UNGHOST`, `PLAYER_CONTROL_LOST/GAINED`, `SPELLS_CHANGED`, `UNIT_PET` (player), `UNIT_HEALTH` (pet), `UNIT_HAPPINESS` (pet), `UNIT_AURA` (player), `UNIT_ENTERED_VEHICLE`/`UNIT_EXITED_VEHICLE` (player), recognized aspect casts, and the end of a timed Cheetah alert (2.3). There is no polling.
 
 ## 3. Panel position, scale, lock
 
@@ -119,7 +120,7 @@ Creates ready-made macros from a built-in catalog. Saves one flag, `macrosOffere
 ### 5.1 Commands
 
 - `macros`: open the macros panel (5.4).
-- `macros list`: one chat line per catalog entry: `<key> - <name>: <desc> (<status>)`. Status is `unavailable` (entry fails validation), `learn <Spell> first.` (spell not known), `installed`, `differs from ours, create to update`, or `not created`. Works in combat.
+- `macros list`: one chat line per catalog entry: `<key> - <name>: <desc> (<status>)`. Status is `unavailable` (entry fails validation), `learn <Spell> first.` (spell not known), `installed`, `differs from ours, create to update`, or `not created`. Works in combat. Extra words after `list` are ignored.
 - `macros create <key>`: install or update that entry (5.3). Unknown key: `no macro named '<key>'. Type /espihunter macros list.` (keys are matched lowercase).
 - Anything else, including `create` with no key: `usage: /espihunter macros [list | create <key>]`.
 
@@ -184,7 +185,7 @@ On each `PLAYER_ENTERING_WORLD`, if `db.macrosOffered` is false, the macro API e
 | `macrosOffered` | boolean | `false` | Set to `true` once the first-load macros offer (5.5) has opened. Not touched by `reset`. |
 
 - On load, missing keys are filled from defaults; unknown keys are left alone. Loaded values are not re-validated, but `scale` falls back to 1 if falsy.
-- No version field exists. The lock state and the Cheetah switch-off record are not saved. The macros feature saves only `macrosOffered`.
+- No version field exists. The lock state and the last known Cheetah state are not saved. The macros feature saves only `macrosOffered`.
 
 ## 7. Out of scope
 

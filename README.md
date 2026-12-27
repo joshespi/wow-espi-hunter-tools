@@ -4,7 +4,7 @@ A Hunter addon for World of Warcraft: Forever 1.60.1.
 
 - **Pet status.** In combat, the addon warns when your pet is dead or missing. Missing-pet alerts start after you learn Call Pet. Out of combat, neither alert shows.
 - **Pet happiness.** A living, summoned pet at yellow (Content) or red (Unhappy) triggers a feeding reminder in and out of combat. The reminder clears when the game reports green (Happy), or when happiness cannot be read.
-- **Aspect of the Cheetah.** The addon warns if Cheetah is active when combat starts or if you turn it on during combat. It never warns out of combat. If the client withholds the aura state, the alert asks you to check your buff bar. Dropping the aspect takes a player action.
+- **Aspect of the Cheetah.** The addon warns if Cheetah is active when combat starts or if you turn it on during combat. It never warns out of combat. If the client withholds the aura state in combat, the alert uses the last known state and shows for 5 seconds. Dropping the aspect takes a player action.
 
 ## Install
 
@@ -60,4 +60,4 @@ On a Hunter who knows Call Pet and Aspect of the Cheetah, check these in the liv
 9. Create `EHT Mend`. With the pet alive, press it and check that it casts Mend Pet. With the pet dead, press it and check that it casts Revive Pet. Let the corpse disappear, press it and check that it still casts Revive Pet.
 10. Delete `EspiHunterToolsDB` from the account's SavedVariables. On a Hunter who knows Hunter's Mark but has no `EHT` macros, log in and check that the offer popup appears, that Yes opens the macros panel, and that it does not appear again after a `/reload`. Delete the saved data again, create all five macros first, log in, and check that no popup appears.
 
-Upload `EspiHunterTools-0.5.0.zip` as a **Beta** file for **World of Warcraft → Forever → 1.60.1** in the CurseForge author dashboard after the live checks pass. The archive includes the addon's Lua source and manifest. [CurseForge submission guide](https://support.curseforge.com/support/solutions/articles/9000197241)
+Upload `EspiHunterTools-<version>.zip` as a **Beta** file for **World of Warcraft → Forever → 1.60.1** in the CurseForge author dashboard after the live checks pass. The archive includes the addon's Lua source and manifest. [CurseForge submission guide](https://support.curseforge.com/support/solutions/articles/9000197241)
