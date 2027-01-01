@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0
+
+- `/eht` on its own now opens a settings window. `/eht help` prints the command list.
+- New warning: "Low ammo" out of combat when your equipped ammo drops below 200, and "Out of ammo" in or out of combat. It is on by default. Turn it off in the settings window, or change the level with `/eht ammo <50-2000>`.
+- Each warning can now be turned off: missing or dead pet, yellow happiness, red happiness, Cheetah and ammo.
+- Added a choice of alert sounds, in the settings window or with `/eht sound <name>`.
+- Added `/eht test`, which shows a test alert for 5 seconds.
+- `/eht reset` now restores every setting, not only position, scale and sound.
+- Damaged saved settings are replaced with their defaults on load.
+
 ## 0.5.2
 
 - Removed the "Check Cheetah - buff data restricted" alert, which could stay up for a whole fight. When the client hides aura data in combat, the addon now shows "Drop Aspect of the Cheetah" for 5 seconds if Cheetah was last known to be on, and nothing otherwise.

@@ -1,6 +1,6 @@
 # Espi Hunter Tools - Behavior Spec
 
-Source of truth: `EspiHunterTools.lua` (alerts, commands, support panel) and `Macros.lua` (section 5). Where this spec and the README disagree, the code wins. This spec covers every current feature, including `macros`.
+Source of truth: `EspiHunterTools.lua` (alerts, commands, support panel), `Macros.lua` (section 5) and `Settings.lua` (4.2). Where this spec and the README disagree, the code wins. This spec covers every current feature, including `macros`.
 
 ## 1. Target and scope
 
@@ -13,8 +13,8 @@ Source of truth: `EspiHunterTools.lua` (alerts, commands, support panel) and `Ma
 
 The client may withhold ("secret") values. The addon must never error or warn on a value it cannot read.
 
-- `issecretvalue` is used on `UnitExists("pet")`, `UnitIsDead("pet")`, `GetPetHappiness()`, the aura lookup result, cast spell IDs, and localized spell names. If the function does not exist, nothing is treated as secret.
-- Aura lookup (`C_UnitAuras.GetPlayerAuraBySpellID`) runs under `pcall`; an error is treated like a secret result.
+- `issecretvalue` is used on `UnitExists("pet")`, `UnitIsDead("pet")`, `GetPetHappiness()`, the aura lookup result, cast spell IDs, ammo and ranged weapon inventory values, and localized spell names. If the function does not exist, nothing is treated as secret.
+- Aura lookup (`C_UnitAuras.GetPlayerAuraBySpellID`) runs under `pcall`; an error is treated like a secret result. The inventory reads for ammo (2.4) and the registration of its events also run under `pcall`.
 - `C_Secrets.ShouldSpellAuraBeSecret(5118)` is consulted only in combat, when the aura lookup succeeds but returns nothing (see 2.3).
 - Cast events (`UNIT_SPELLCAST_SUCCEEDED`) stay readable and are used to track aspect switches.
 
@@ -22,17 +22,21 @@ The client may withhold ("secret") values. The addon must never error or warn on
 
 Alerts show in one panel (380 wide, near top-center by default, `HIGH` strata, clamped to screen) with one or two lines of large text on a dark background. The panel is not clickable unless unlocked.
 
-| Key | Text | Color |
-|---|---|---|
-| missing | No pet summoned | red |
-| dead | Your pet is dead | red |
-| content | Feed your pet - content (yellow) | yellow |
-| unhappy | Feed your pet - unhappy (red) | orange |
-| cheetah | Drop Aspect of the Cheetah | red |
+| Key | Text | Color | Switch |
+|---|---|---|---|
+| missing | No pet summoned | red | `warnPet` |
+| dead | Your pet is dead | red | `warnPet` |
+| content | Feed your pet - content (yellow) | yellow | `warnContent` |
+| unhappy | Feed your pet - unhappy (red) | orange | `warnUnhappy` |
+| cheetah | Drop Aspect of the Cheetah | red | `warnCheetah` |
+| ammoLow | Low ammo | yellow | `warnAmmo` |
+| ammoOut | Out of ammo | red | `warnAmmo` |
+
+Each switch is a saved setting, on by default. A warning whose switch is off never shows, and the next warning in priority order takes its place. The switch is applied after the warning is worked out, so Cheetah's last known state stays current while its switch is off.
 
 ### 2.1 Global suppression
 
-No warning shows (panel hidden) while the player is dead or a ghost, on a taxi (flight path), or in a vehicle. Exception: while the panel is unlocked (see 3), the preview shows regardless.
+No warning shows (panel hidden) while the player is dead or a ghost, on a taxi (flight path), or in a vehicle. Exception: while the panel is unlocked (see 3), the preview shows regardless, and so does a test alert (2.7).
 
 ### 2.2 Pet warnings (at most one)
 
@@ -55,7 +59,7 @@ In combat:
 - Aura readable and absent, with `ShouldSpellAuraBeSecret(5118)` false: none (Cheetah is off).
 - Aura unreadable (lookup errored, returned a secret value, or returned nothing while `ShouldSpellAuraBeSecret(5118)` is true): use the last known state. On: `cheetah` for 5 seconds, then none. Off or never known: none.
 
-The 5 seconds run once per combat, starting when the alert first shows, and restart if Cheetah is cast again. The alert is timed because dropping Cheetah without a cast (`/cancelaura`, as in the README macro, or right-clicking the buff) cannot be seen while auras are unreadable.
+The 5 seconds run once per combat, starting when the warning first applies (even if its switch is off), and restart if Cheetah is cast again. The alert is timed because dropping Cheetah without a cast (`/cancelaura`, as in the README macro, or right-clicking the buff) cannot be seen while auras are unreadable.
 
 Last known state: in memory (not saved), unknown at load. It is set from every readable aura result, in or out of combat. Every refresh reads the aura, including while warnings are suppressed (2.1) or the panel is unlocked, so the player normally enters combat with an accurate record. Casts also update it: a successful player cast of Aspect of the Cheetah sets it on; a successful cast of any listed other aspect sets it off. Player death also sets it off. Listed spell IDs: Beast 13161, Monkey 13163, Pack 13159, Hawk 13165 14318 14319 14320 14321 14322 25296 27044, Wild 20043 20190 27045, Viper 34074. A secret cast spell ID is ignored. Only a recognized cast queues a refresh from that event.
 
@@ -63,20 +67,34 @@ Known limit: if the state was never readable (for example after `/reload` in com
 
 The addon never removes Cheetah itself; that needs a player action.
 
-### 2.4 Combining and priority
+### 2.4 Ammo warnings
 
-- Pet warning is line 1; Cheetah warning is line 2. This order is required.
-- Only one warning: it uses line 1 and the panel is one line tall (34). Two warnings: panel is two lines tall (58). A lone Cheetah warning is on line 1.
+Counts the equipped ammo type only. Other ammo in the bags does not count.
+
+- No warning if the client has no ammo slot, if the ranged slot does not hold a bow, gun or crossbow, or if any value needed is missing or unreadable.
+- `ammoOut`: the ammo slot is empty (judged by item ID, because some clients report a count of 1 for an empty slot) or the count is zero. Shown in and out of combat.
+- `ammoLow`: the count is above zero and below `ammoLevel`. Shown out of combat only.
+
+### 2.5 Combining and priority
+
+- Order is pet, Cheetah, ammo. The first two that apply show, on lines 1 and 2; a third is dropped. This order is required.
+- Only one warning: it uses line 1 and the panel is one line tall (34). Two warnings: panel is two lines tall (58). A lone Cheetah or ammo warning is on line 1.
 - Pet warning alone out of combat is possible (content/unhappy); Cheetah then never appears.
 
-### 2.5 Presentation, fade, sound
+### 2.6 Presentation, fade, sound
 
 - When a warning takes the panel from hidden to shown it fades in over 0.15 s, using the panel's own animation (not `UIFrameFadeIn`). The unlocked preview does not fade.
-- Sound (`SOUNDKIT.RAID_WARNING`) plays only if `db.sound` is true, and only when a warning appears that was not already on screen. Re-evaluating the same warnings, or one of two clearing, does not play it. Hiding the panel forgets what was shown, so a returning warning alerts again.
+- The chosen sound (`soundChoice`) plays only if `db.sound` is true, and only when a warning appears that was not already on screen. Re-evaluating the same warnings, or one of two clearing, does not play it. Hiding the panel forgets what was shown, so a returning warning alerts again.
+- Ammo warnings are the exception: they play once per shortage, even if hidden and shown again. `ammoOut` may play once more after `ammoLow`. Both rearm when the count is read at `ammoLevel` or above. This is not saved, so a `/reload` also rearms them.
+- Sounds, in order: `raid` (Raid warning, `RAID_WARNING`, default), `ready` (Ready check, `READY_CHECK`), `alarm` (Alarm clock, `ALARM_CLOCK_WARNING_3`), `quest` (Quest log, `IG_QUEST_LOG_OPEN`). Sounds missing from the client's `SOUNDKIT` are left out. If the saved choice is not available, the raid warning plays and the saved value is kept.
 
-### 2.6 Refresh triggers
+### 2.7 Test alert
 
-Refresh is queued, and coalesced to at most one per rendered frame, on: `PLAYER_ENTERING_WORLD`, `PLAYER_REGEN_DISABLED/ENABLED`, `PLAYER_DEAD/ALIVE/UNGHOST`, `PLAYER_CONTROL_LOST/GAINED`, `SPELLS_CHANGED`, `UNIT_PET` (player), `UNIT_HEALTH` (pet), `UNIT_HAPPINESS` (pet), `UNIT_AURA` (player), `UNIT_ENTERED_VEHICLE`/`UNIT_EXITED_VEHICLE` (player), recognized aspect casts, and the end of a timed Cheetah alert (2.3). There is no polling.
+`test` shows the `dead` and `cheetah` warnings for 5 seconds, ignoring switches, suppression (2.1) and the unlock preview, and plays the chosen sound if sound is on. Running it again restarts the 5 seconds. Entering combat ends it at once. When it ends, the panel forgets the samples, so a real warning that follows still plays its sound.
+
+### 2.8 Refresh triggers
+
+Refresh is queued, and coalesced to at most one per rendered frame, on: `PLAYER_ENTERING_WORLD`, `PLAYER_REGEN_DISABLED/ENABLED`, `PLAYER_DEAD/ALIVE/UNGHOST`, `PLAYER_CONTROL_LOST/GAINED`, `SPELLS_CHANGED`, `UNIT_PET` (player), `UNIT_HEALTH` (pet), `UNIT_HAPPINESS` (pet), `UNIT_AURA` (player), `UNIT_ENTERED_VEHICLE`/`UNIT_EXITED_VEHICLE` (player), `UNIT_INVENTORY_CHANGED` (player), `PLAYER_EQUIPMENT_CHANGED`, `BAG_UPDATE_DELAYED`, recognized aspect casts, setting changes, and the end of a timed Cheetah alert (2.3) or test alert (2.7). The three inventory events are skipped if the client lacks them. There is no polling.
 
 ## 3. Panel position, scale, lock
 
@@ -96,11 +114,16 @@ Refresh is queued, and coalesced to at most one per rendered frame, on: `PLAYER_
 | `scale <n>` | If `n` converts to a number with 0.5 <= n <= 2 (inclusive), apply immediately and save | `scale set to <n>.` |
 | `scale` invalid/missing/out of range | Nothing changes | `usage: /espihunter scale 0.5-2` |
 | `sound on` / `sound off` | Set and save `db.sound` | `sound on.` / `sound off.` |
-| `sound` with anything else | Nothing changes | `usage: /espihunter sound on\|off` |
-| `reset` | Position, scale and sound back to defaults (position to default anchor, 1, false), applied now. Lock state unchanged. | `position, scale and sound reset.` |
+| `sound <key>` | Choose an available sound (2.6) and turn sound on | `sound on: <label>.` |
+| `sound` with anything else | Nothing changes | `usage: /espihunter sound on\|off\|<available keys>` |
+| `ammo <n>` | If `n` is a whole number from 50 to 2000, apply and save it as `ammoLevel` | `low ammo warning set to below <n>.` |
+| `ammo` with anything else | Nothing changes | `usage: /espihunter ammo 50-2000` |
+| `test` | Show a test alert (2.7) | If sound is off: `showing a test alert. Sound is off; type /espihunter sound on to hear it.` In combat, nothing shows: `can't show a test alert in combat. Try again after the fight.` |
+| `reset` | Every setting in section 6 except `macrosOffered` back to its default, applied now. Lock state unchanged. | `all settings reset.` |
 | `links` | Open the support panel (4.1) | none |
 | `macros ...` | See section 5 | |
-| empty or unknown | Nothing changes | `commands: unlock, lock, scale <0.5-2>, sound on\|off, reset, links, macros` |
+| empty | Open the settings window (4.2). If `Settings.lua` did not load, same as `help`. | none |
+| `help` or unknown | Nothing changes | `commands: help, test, unlock, lock, scale <0.5-2>, sound on\|off\|<available keys>, ammo <50-2000>, reset, links, macros. Type /eht alone for the settings window.` The last sentence is left out if `Settings.lua` did not load. |
 
 ### 4.1 Support links panel
 
@@ -112,6 +135,15 @@ A closable (Escape, X) dialog titled "Espi Hunter Tools Support", centered, with
 4. Bitcoin (BTC) address: `bc1q3742790fs0xe93nlcj3e4ta5m0fenykkt5euqq`
 
 The `.toc` carries `X-Discord` (Discord) and `X-Donate` (Venmo, the primary donation link). This list is the canonical set; README matches it.
+
+### 4.2 Settings window
+
+A closable (Escape, X) dialog titled "Espi Hunter Tools", placed below the default alert position so that it does not cover a test alert. Every control applies at once and saves, and the open window redraws when a slash command changes a setting. Alerts and the other commands do not depend on `Settings.lua`.
+
+- A checkbox for each switch (section 2), and one for `sound`.
+- A sound button that shows the current choice. Clicking it selects the next available sound and plays it, even if sound is off. It does not turn sound on. It is disabled when fewer than two sounds are available, and reads `None` when there are none.
+- Minus and plus buttons for `ammoLevel` (steps of 50) and `scale` (steps of 0.1), disabled at the limits.
+- `Lock`/`Unlock`, `Test` and `Reset`, which act like the slash commands. `Macros` and `Links` close this window and open theirs.
 
 ## 5. Macros (`/espihunter macros`)
 
@@ -179,12 +211,15 @@ On each `PLAYER_ENTERING_WORLD`, if `db.macrosOffered` is false, the macro API e
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `scale` | number | `1` | Set only by `scale` (validated 0.5-2) or `reset`. |
-| `sound` | boolean | `false` | Set by `sound` or `reset`. |
+| `scale` | number | `1` | 0.5 to 2. |
+| `sound` | boolean | `false` | Whether alerts play a sound. |
+| `soundChoice` | string | `"raid"` | A sound key (2.6). |
+| `warnPet`, `warnContent`, `warnUnhappy`, `warnCheetah`, `warnAmmo` | boolean | `true` | Warning switches (section 2). |
+| `ammoLevel` | number | `200` | 50 to 2000. Low ammo shows below this count. |
 | `point` | `{ point, "UIParent", relativePoint, x, y }` or `nil` | `nil` | Written on drag stop; `nil` means the default anchor. Element 2 is always `"UIParent"`; only elements 1, 3, 4, 5 are used. |
 | `macrosOffered` | boolean | `false` | Set to `true` once the first-load macros offer (5.5) has opened. Not touched by `reset`. |
 
-- On load, missing keys are filled from defaults; unknown keys are left alone. Loaded values are not re-validated, but `scale` falls back to 1 if falsy.
+- On load, a key that is missing, of the wrong type or out of range gets its default, and a malformed `point` becomes `nil`. Unknown keys are left alone, as is an unknown `soundChoice` string.
 - No version field exists. The lock state and the last known Cheetah state are not saved. The macros feature saves only `macrosOffered`.
 
 ## 7. Out of scope
@@ -192,6 +227,7 @@ On each `PLAYER_ENTERING_WORLD`, if `db.macrosOffered` is false, the macro API e
 - Non-Hunter classes (silent no-op).
 - Dropping Aspect of the Cheetah automatically (needs a player action; the README documents a player-made macro instead).
 - Feeding, summoning or reviving the pet automatically (`EHT Mend` revives only when the player presses it).
-- Warnings for other aspects or buffs; any tracking beyond pet state and Cheetah.
+- Warnings for other aspects or buffs; any tracking beyond pet state, Cheetah and equipped ammo.
+- Buying or equipping ammo, and counting ammo that is not equipped.
 - Macro deletion, general (account-wide) macros, macros outside the `EHT ` prefix.
 - Localization of addon messages (only the macro spell name is localized).

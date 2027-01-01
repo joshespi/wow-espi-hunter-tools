@@ -23,7 +23,23 @@ local DEFAULT_POINT = { "TOP", "UIParent", "CENTER", 0, 148 }
 -- Older clients may not have the secret-value API. Treat nothing as secret there.
 local isSecret = issecretvalue or function() return false end
 
-local defaults = { scale = 1, sound = false, point = nil, macrosOffered = false }
+local defaults = {
+    scale = 1,
+    sound = false,
+    soundChoice = "raid", -- a key in SOUNDS
+    -- "point" is saved too. It is nil, meaning DEFAULT_POINT, until the player drags the panel.
+    warnPet = true, -- missing or dead
+    warnContent = true,
+    warnUnhappy = true,
+    warnCheetah = true,
+    warnAmmo = true,
+    ammoLevel = 200,
+    macrosOffered = false,
+}
+local LIMITS = {
+    scale = { min = 0.5, max = 2 },
+    ammoLevel = { min = 50, max = 2000, whole = true },
+}
 local db = {}
 local unlocked = false
 
@@ -59,11 +75,13 @@ local YELLOW = { 1, 0.83, 0.40 }
 local ORANGE = { 1, 0.50, 0.32 }
 
 local warnings = {
-    missing = { text = "No pet summoned", color = RED },
-    dead = { text = "Your pet is dead", color = RED },
-    content = { text = "Feed your pet - content (yellow)", color = YELLOW },
-    unhappy = { text = "Feed your pet - unhappy (red)", color = ORANGE },
-    cheetah = { text = "Drop Aspect of the Cheetah", color = RED },
+    missing = { text = "No pet summoned", color = RED, setting = "warnPet" },
+    dead = { text = "Your pet is dead", color = RED, setting = "warnPet" },
+    content = { text = "Feed your pet - content (yellow)", color = YELLOW, setting = "warnContent" },
+    unhappy = { text = "Feed your pet - unhappy (red)", color = ORANGE, setting = "warnUnhappy" },
+    cheetah = { text = "Drop Aspect of the Cheetah", color = RED, setting = "warnCheetah" },
+    ammoLow = { text = "Low ammo", color = YELLOW, setting = "warnAmmo", ammoSeverity = 1 },
+    ammoOut = { text = "Out of ammo", color = RED, setting = "warnAmmo", ammoSeverity = 2 },
 }
 local PREVIEW = { text = "Espi Hunter Tools - drag to move", color = YELLOW }
 
@@ -72,16 +90,68 @@ local function SetLine(line, warning)
     line:SetTextColor(unpack(warning.color))
 end
 
+-- The sounds a player can choose, in menu order. Keys are saved, so do not rename them.
+local SOUNDS = {}
+for _, sound in ipairs({
+    { key = "raid", label = "Raid warning", kit = "RAID_WARNING" },
+    { key = "ready", label = "Ready check", kit = "READY_CHECK" },
+    { key = "alarm", label = "Alarm clock", kit = "ALARM_CLOCK_WARNING_3" },
+    { key = "quest", label = "Quest log", kit = "IG_QUEST_LOG_OPEN" },
+}) do
+    -- Leave out sounds this client lacks.
+    if SOUNDKIT and SOUNDKIT[sound.kit] then
+        table.insert(SOUNDS, sound)
+    end
+end
+
+local function FindSound(key)
+    for index, sound in ipairs(SOUNDS) do
+        if sound.key == key then
+            return sound, index
+        end
+    end
+end
+
+-- Returns the chosen sound and its index in SOUNDS, or the default if this client lacks the choice.
+local function GetChosenSound()
+    local sound, index = FindSound(db.soundChoice)
+    if not sound then
+        sound, index = FindSound(defaults.soundChoice)
+    end
+    return sound, index
+end
+
+local function PlayChosenSound()
+    local sound = GetChosenSound()
+    if sound then
+        PlaySound(SOUNDKIT[sound.kit])
+    end
+end
+
 local function PlayAlertSound()
-    if db.sound and SOUNDKIT and SOUNDKIT.RAID_WARNING then
-        PlaySound(SOUNDKIT.RAID_WARNING)
+    if db.sound then
+        PlayChosenSound()
     end
 end
 
 local lastFirst, lastSecond -- the warnings on screen; nil whenever the panel is hidden
 
-local function IsNewWarning(warning)
-    return warning and warning ~= lastFirst and warning ~= lastSecond
+-- Ammo warnings hide in combat and come back after, so they alert once per shortage instead of each
+-- time they appear. This is the worst ammoSeverity shown since ammo was last at or above the warning level.
+local ammoAlerted = 0
+
+-- Records an ammo warning as alerted. Returns whether the warning is new and should play the sound.
+local function RecordWarning(warning)
+    if not warning then
+        return false
+    end
+    local severity = warnings[warning].ammoSeverity
+    if severity then
+        local isNew = severity > ammoAlerted
+        ammoAlerted = math.max(ammoAlerted, severity)
+        return isNew
+    end
+    return warning ~= lastFirst and warning ~= lastSecond
 end
 
 local function HidePanel()
@@ -106,18 +176,21 @@ local function ShowPreview()
     panel:Show()
 end
 
-local function ShowWarnings(petWarning, cheetahWarning)
-    local first = petWarning or cheetahWarning
+-- Shows at most two warnings, in the order pet, Cheetah, ammo.
+local function ShowWarnings(petWarning, cheetahWarning, ammoWarning)
+    local first = petWarning or cheetahWarning or ammoWarning
     if not first then
         HidePanel()
         return
     end
 
-    local second = petWarning and cheetahWarning
+    local second = (petWarning and cheetahWarning) or ((petWarning or cheetahWarning) and ammoWarning)
     SetContent(warnings[first], second and warnings[second])
 
-    -- Play the sound only when a warning is added, not when one clears.
-    if IsNewWarning(first) or IsNewWarning(second) then
+    -- Play the sound only when a warning is added, not when one clears. Check both, since the check
+    -- also records ammo warnings as shown.
+    local firstIsNew, secondIsNew = RecordWarning(first), RecordWarning(second)
+    if firstIsNew or secondIsNew then
         PlayAlertSound()
     end
     lastFirst, lastSecond = first, second
@@ -255,9 +328,92 @@ local function GetCheetahWarning(inCombat, active)
     return "cheetah"
 end
 
+-- nil when the client has no ammo slot, which turns the ammo warning off.
+local hasAmmoSlot, AMMO_SLOT = pcall(GetInventorySlotInfo, "AmmoSlot")
+if not hasAmmoSlot then
+    AMMO_SLOT = nil
+end
+local RANGED_SLOT = 18
+local WEAPON_CLASS = 2
+local AMMO_WEAPONS = { [2] = true, [3] = true, [18] = true } -- bow, gun, crossbow (not thrown)
+local GetItemInfoInstant = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+
+-- Returns whether the slot could be read, then the value (nil for an empty slot).
+local function ReadInventory(reader, slot)
+    local ok, value = pcall(reader, "player", slot)
+    if not ok or isSecret(value) then
+        return false
+    end
+    return true, value
+end
+
+local function UsesAmmo()
+    local readable, weaponID = ReadInventory(GetInventoryItemID, RANGED_SLOT)
+    if not (readable and weaponID and GetItemInfoInstant) then
+        return false
+    end
+    local _, _, _, _, _, classID, subclassID = GetItemInfoInstant(weaponID)
+    return classID == WEAPON_CLASS and AMMO_WEAPONS[subclassID] or false
+end
+
+-- Returns the equipped ammo count, or nil when it does not matter or cannot be read.
+local function ReadAmmoCount()
+    -- Needing a readable weapon first also means the inventory has loaded, so an empty ammo slot
+    -- just after login is really empty.
+    if not (AMMO_SLOT and UsesAmmo()) then
+        return
+    end
+    local readable, ammoID = ReadInventory(GetInventoryItemID, AMMO_SLOT)
+    if not readable then
+        return
+    end
+    if not ammoID then
+        return 0 -- some clients report a count of 1 for an empty slot, so trust the item ID
+    end
+    local _, count = ReadInventory(GetInventoryItemCount, AMMO_SLOT)
+    return count
+end
+
+local function GetAmmoWarning(inCombat)
+    local count = ReadAmmoCount()
+    if not count then
+        return
+    end
+    if count >= db.ammoLevel then
+        ammoAlerted = 0
+    elseif count == 0 then
+        return "ammoOut"
+    elseif not inCombat then
+        return "ammoLow"
+    end
+end
+
+-- Drops a warning the player has switched off.
+local function IfEnabled(warning)
+    if warning and db[warnings[warning].setting] then
+        return warning
+    end
+end
+
+local TEST_SECONDS = 5
+local activeTest -- a table unique to the running test, so an older test's timer cannot end a newer one
+
+local function EndTest()
+    activeTest = nil
+    HidePanel() -- also forgets the samples, so a real warning that follows still plays its sound
+end
+
 local function Refresh()
     local inCombat = InCombatLockdown()
     local cheetahActive = TrackCheetah(inCombat) -- before the early returns, so the state stays current
+
+    if activeTest then
+        if not inCombat then
+            ShowWarnings("dead", "cheetah")
+            return
+        end
+        EndTest()
+    end
 
     if unlocked then
         ShowPreview()
@@ -270,7 +426,8 @@ local function Refresh()
         return
     end
 
-    ShowWarnings(GetPetWarning(inCombat), GetCheetahWarning(inCombat, cheetahActive))
+    ShowWarnings(IfEnabled(GetPetWarning(inCombat)), IfEnabled(GetCheetahWarning(inCombat, cheetahActive)),
+        IfEnabled(GetAmmoWarning(inCombat)))
 end
 
 throttle:SetScript("OnUpdate", function(self)
@@ -283,13 +440,111 @@ local function ApplyPosition()
     local point = db.point or DEFAULT_POINT
     panel:ClearAllPoints()
     panel:SetPoint(point[1], UIParent, point[3], point[4], point[5])
-    panel:SetScale(db.scale or 1)
+    panel:SetScale(db.scale)
+end
+
+-- Settings.lua adds RefreshSettingsPanel. It can be missing, and nothing here depends on it.
+local function RedrawSettingsPanel()
+    if ns.RefreshSettingsPanel then
+        ns.RefreshSettingsPanel()
+    end
 end
 
 local function SetUnlocked(value)
     unlocked = value
     panel:EnableMouse(value)
     Refresh()
+    RedrawSettingsPanel()
+end
+
+local function StartTest()
+    if InCombatLockdown() then
+        Say("can't show a test alert in combat. Try again after the fight.")
+        return
+    end
+    HidePanel() -- so the samples count as new and play the sound
+    local thisTest = {}
+    activeTest = thisTest
+    Refresh()
+    C_Timer.After(TEST_SECONDS, function()
+        if activeTest == thisTest then
+            EndTest()
+            QueueRefresh()
+        end
+    end)
+    if not db.sound then
+        Say("showing a test alert. Sound is off; type /espihunter sound on to hear it.")
+    end
+end
+
+local function IsValidSetting(key, value)
+    if type(value) ~= type(defaults[key]) then
+        return false
+    end
+    local limits = LIMITS[key]
+    if not limits then
+        return true
+    end
+    return value >= limits.min and value <= limits.max and (not limits.whole or value % 1 == 0)
+end
+
+local ANCHORS = {
+    TOPLEFT = true, TOP = true, TOPRIGHT = true,
+    LEFT = true, CENTER = true, RIGHT = true,
+    BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true,
+}
+
+local function IsValidPoint(point)
+    return type(point) == "table" and ANCHORS[point[1]] and ANCHORS[point[3]]
+        and type(point[4]) == "number" and type(point[5]) == "number"
+end
+
+-- Replaces missing or damaged saved values with their defaults. Unknown keys are left alone.
+local function LoadSettings()
+    if type(EspiHunterToolsDB) ~= "table" then
+        EspiHunterToolsDB = {}
+    end
+    db = EspiHunterToolsDB
+    for key, value in pairs(defaults) do
+        if not IsValidSetting(key, db[key]) then
+            db[key] = value
+        end
+    end
+    if not IsValidPoint(db.point) then
+        db.point = nil
+    end
+    ApplyPosition()
+end
+
+local function ApplySettings()
+    ApplyPosition()
+    QueueRefresh()
+    RedrawSettingsPanel()
+end
+
+local function GetSetting(key)
+    return db[key]
+end
+
+-- Saves and applies one setting. Returns false, changing nothing, if the value is not valid.
+local function SetSetting(key, value)
+    if not IsValidSetting(key, value) then
+        return false
+    end
+    db[key] = value
+    ApplySettings()
+    return true
+end
+
+local function ResetSettings()
+    for key, value in pairs(defaults) do
+        if key ~= "macrosOffered" then
+            db[key] = value
+        end
+    end
+    db.point = nil
+    ApplySettings()
+    Say("all settings reset.")
 end
 
 panel:SetScript("OnDragStart", function(self)
@@ -370,11 +625,38 @@ local function ShowSupportLinks()
     supportPanel:Show()
 end
 
--- Shared with Macros.lua, which loads next and adds HandleMacrosCommand and MaybeOfferMacros. Both can
--- be missing if the addon was updated while the game was running.
+local function RunMacrosCommand(argument)
+    if ns.HandleMacrosCommand then
+        ns.HandleMacrosCommand(argument)
+    else
+        Say("the macros feature did not load. Restart the game, then try again.")
+    end
+end
+
+-- Shared with Macros.lua, which loads next and adds HandleMacrosCommand and MaybeOfferMacros, and with
+-- Settings.lua, which adds ShowSettingsPanel and RefreshSettingsPanel. All of these can be missing if
+-- the addon was updated while the game was running.
 ns.enabled = true
 ns.Say, ns.isSecret, ns.CreatePanel = Say, isSecret, CreatePanel
 ns.CALL_PET, ns.ASPECT_OF_THE_CHEETAH, ns.HAWK_RANKS = CALL_PET, ASPECT_OF_THE_CHEETAH, HAWK_RANKS
+ns.LIMITS, ns.SOUNDS = LIMITS, SOUNDS
+ns.GetSetting, ns.SetSetting, ns.ResetSettings = GetSetting, SetSetting, ResetSettings
+ns.GetChosenSound, ns.PlayChosenSound = GetChosenSound, PlayChosenSound
+ns.IsUnlocked, ns.SetUnlocked = function() return unlocked end, SetUnlocked
+ns.StartTest, ns.ShowSupportLinks, ns.RunMacrosCommand = StartTest, ShowSupportLinks, RunMacrosCommand
+
+-- Joined with "||", which chat prints as "|". A single "|" starts an escape code, such as "|r".
+local function SoundKeys()
+    local keys = {}
+    for index, sound in ipairs(SOUNDS) do
+        keys[index] = sound.key
+    end
+    return table.concat(keys, "||")
+end
+
+local function RangeText(key)
+    return LIMITS[key].min .. "-" .. LIMITS[key].max
+end
 
 SLASH_ESPIHUNTER1 = "/espihunter"
 SLASH_ESPIHUNTER2 = "/eht"
@@ -390,34 +672,44 @@ SlashCmdList.ESPIHUNTER = function(input)
         Say("locked.")
     elseif command == "scale" then
         local scale = tonumber(argument)
-        if scale and scale >= 0.5 and scale <= 2 then
-            db.scale = scale
-            panel:SetScale(scale)
+        if scale and SetSetting("scale", scale) then
             Say("scale set to " .. scale .. ".")
         else
-            Say("usage: /espihunter scale 0.5-2")
+            Say("usage: /espihunter scale " .. RangeText("scale"))
         end
     elseif command == "sound" then
+        local sound = FindSound(argument)
         if argument == "on" or argument == "off" then
-            db.sound = argument == "on"
+            SetSetting("sound", argument == "on")
             Say("sound " .. argument .. ".")
+        elseif sound then
+            SetSetting("soundChoice", sound.key)
+            SetSetting("sound", true)
+            Say("sound on: " .. sound.label .. ".")
         else
-            Say("usage: /espihunter sound on|off")
+            Say("usage: /espihunter sound on||off||" .. SoundKeys())
         end
+    elseif command == "ammo" then
+        local level = tonumber(argument)
+        if level and SetSetting("ammoLevel", level) then
+            Say("low ammo warning set to below " .. level .. ".")
+        else
+            Say("usage: /espihunter ammo " .. RangeText("ammoLevel"))
+        end
+    elseif command == "test" then
+        StartTest()
     elseif command == "reset" then
-        db.point, db.scale, db.sound = defaults.point, defaults.scale, defaults.sound
-        ApplyPosition()
-        Say("position, scale and sound reset.")
+        ResetSettings()
     elseif command == "links" then
         ShowSupportLinks()
     elseif command == "macros" then
-        if ns.HandleMacrosCommand then
-            ns.HandleMacrosCommand(argument)
-        else
-            Say("the macros feature did not load. Restart the game, then try again.")
-        end
+        RunMacrosCommand(argument)
+    elseif command == "" and ns.ShowSettingsPanel then
+        ns.ShowSettingsPanel()
     else
-        Say("commands: unlock, lock, scale <0.5-2>, sound on|off, reset, links, macros")
+        Say("commands: help, test, unlock, lock, scale <" .. RangeText("scale") .. ">, sound on||off||" .. SoundKeys()
+            .. ", ammo <" .. RangeText("ammoLevel") .. ">, reset, links, macros."
+            .. (ns.ShowSettingsPanel and " Type /eht alone for the settings window." or ""))
     end
 end
 
@@ -439,6 +731,10 @@ events:RegisterUnitEvent("UNIT_AURA", "player")
 events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 events:RegisterUnitEvent("UNIT_ENTERED_VEHICLE", "player")
 events:RegisterUnitEvent("UNIT_EXITED_VEHICLE", "player")
+-- Ammo and equipment changes. Registering an event the client lacks is an error, so guard each one.
+pcall(events.RegisterUnitEvent, events, "UNIT_INVENTORY_CHANGED", "player")
+pcall(events.RegisterEvent, events, "PLAYER_EQUIPMENT_CHANGED")
+pcall(events.RegisterEvent, events, "BAG_UPDATE_DELAYED")
 -- Events with their own handling. Every other registered event just queues a refresh.
 local eventHandlers = {}
 
@@ -457,14 +753,7 @@ function eventHandlers.ADDON_LOADED(addonName)
     if addonName ~= ADDON_NAME then
         return
     end
-    EspiHunterToolsDB = EspiHunterToolsDB or {}
-    db = EspiHunterToolsDB
-    for key, value in pairs(defaults) do
-        if db[key] == nil then
-            db[key] = value
-        end
-    end
-    ApplyPosition()
+    LoadSettings()
     events:UnregisterEvent("ADDON_LOADED")
 end
 

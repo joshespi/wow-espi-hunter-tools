@@ -5,6 +5,9 @@ A Hunter addon for World of Warcraft: Forever 1.60.1.
 - **Pet status.** In combat, the addon warns when your pet is dead or missing. Missing-pet alerts start after you learn Call Pet. Out of combat, neither alert shows.
 - **Pet happiness.** A living, summoned pet at yellow (Content) or red (Unhappy) triggers a feeding reminder in and out of combat. The reminder clears when the game reports green (Happy), or when happiness cannot be read.
 - **Aspect of the Cheetah.** The addon warns if Cheetah is active when combat starts or if you turn it on during combat. It never warns out of combat. If the client withholds the aura state in combat, the alert uses the last known state and shows for 5 seconds. Dropping the aspect takes a player action.
+- **Ammo.** With a bow, gun or crossbow equipped, the addon warns out of combat when your equipped ammo drops below 200 (adjustable), and in or out of combat when you run out.
+
+Each warning can be turned off in the settings window. At most two warnings show at once, in the order pet, Cheetah, ammo.
 
 ## Install
 
@@ -12,12 +15,16 @@ Extract the `EspiHunterTools` folder directly into the Forever client's `Interfa
 
 ## Commands
 
-Type `/espihunter` (or `/eht`) in chat.
+Type `/espihunter` (or `/eht`) in chat to open the settings window. Add a word for a command:
 
+- `help`: list the commands.
+- `test`: show a test alert for 5 seconds. Not available in combat.
 - `unlock` / `lock`: show the alert so you can drag it, then lock it in place.
 - `scale <0.5-2>`: resize the alert.
 - `sound on|off`: play a sound when a new warning appears. Off by default.
-- `reset`: restore the default position, scale and sound setting.
+- `sound raid|ready|alarm|quest`: choose the sound and turn it on. Sounds your client lacks are not offered.
+- `ammo <50-2000>`: set the ammo count below which the low ammo warning shows.
+- `reset`: restore every setting to its default.
 - `links`: show copyable support (Discord) and donation (Venmo, GitHub Sponsors, Bitcoin address) details in-game.
 - `macros`: open a panel to create ready-made Hunter macros; also `macros list` and `macros create <key>`.
 
@@ -59,5 +66,8 @@ On a Hunter who knows Call Pet and Aspect of the Cheetah, check these in the liv
 8. Create `EHT Pet`. With a target, press it and check that the pet attacks. Hold Shift and press it and check that the pet follows you. Hold Ctrl or Alt and press it and check that the pet still attacks. On a Hunter without Call Pet, check that the entry says to learn Call Pet.
 9. Create `EHT Mend`. With the pet alive, press it and check that it casts Mend Pet. With the pet dead, press it and check that it casts Revive Pet. Let the corpse disappear, press it and check that it still casts Revive Pet.
 10. Delete `EspiHunterToolsDB` from the account's SavedVariables. On a Hunter who knows Hunter's Mark but has no `EHT` macros, log in and check that the offer popup appears, that Yes opens the macros panel, and that it does not appear again after a `/reload`. Delete the saved data again, create all five macros first, log in, and check that no popup appears.
+11. Type `/eht`. Check that every control takes effect at once and survives a `/reload`, that each switch hides only its own warning, and that Escape closes the window.
+12. Type `/eht test`. Check that two lines show for 5 seconds and the chosen sound plays if sound is on. Start a fight during a test and check that only real warnings show.
+13. Set `/eht ammo` just above your ammo count. Check that the warning shows, hides in combat, and returns afterwards without a second sound. Unequip all ammo and check that "Out of ammo" shows in combat. Unequip the ranged weapon and check that no ammo warning shows.
 
 Upload `EspiHunterTools-<version>.zip` as a **Beta** file for **World of Warcraft → Forever → 1.60.1** in the CurseForge author dashboard after the live checks pass. The archive includes the addon's Lua source and manifest. [CurseForge submission guide](https://support.curseforge.com/support/solutions/articles/9000197241)
