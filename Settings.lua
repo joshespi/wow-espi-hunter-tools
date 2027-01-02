@@ -12,12 +12,12 @@ local SWITCHES = {
     { key = "warnContent", label = "Pet content (yellow)" },
     { key = "warnUnhappy", label = "Pet unhappy (red)" },
     { key = "warnCheetah", label = "Aspect of the Cheetah in combat" },
-    { key = "warnAmmo", label = "Low ammo" },
+    { key = "warnAmmo", label = "Low or no ammo" },
     { key = "sound", label = "Play a sound" },
 }
 local STEPPERS = {
     { key = "ammoLevel", label = "Warn below %d ammo", step = 50 },
-    { key = "scale", label = "Alert size: %.1f", step = 0.1 },
+    { key = "scale", label = "Alert size: %.2f", step = 0.1 },
 }
 local PANEL_WIDTH = 320
 local LIST_TOP = 32 -- distance from the panel top to the first row
@@ -58,7 +58,7 @@ end
 
 local function OnSoundClick()
     local _, index = ns.GetChosenSound()
-    SetSetting("soundChoice", SOUNDS[(index or 0) % #SOUNDS + 1].key)
+    SetSetting("soundChoice", SOUNDS[index % #SOUNDS + 1].key)
     ns.PlayChosenSound() -- a preview, so it plays even while alert sounds are off
 end
 

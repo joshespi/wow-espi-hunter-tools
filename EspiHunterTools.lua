@@ -112,13 +112,14 @@ local function FindSound(key)
     end
 end
 
--- Returns the chosen sound and its index in SOUNDS, or the default if this client lacks the choice.
+-- Returns the chosen sound and its index in SOUNDS, or the first available sound (normally the raid
+-- warning) if this client lacks the choice. The sound is nil only when SOUNDS is empty.
 local function GetChosenSound()
     local sound, index = FindSound(db.soundChoice)
-    if not sound then
-        sound, index = FindSound(defaults.soundChoice)
+    if sound then
+        return sound, index
     end
-    return sound, index
+    return SOUNDS[1], 1
 end
 
 local function PlayChosenSound()
@@ -672,7 +673,7 @@ SlashCmdList.ESPIHUNTER = function(input)
         Say("locked.")
     elseif command == "scale" then
         local scale = tonumber(argument)
-        if scale and SetSetting("scale", scale) then
+        if SetSetting("scale", scale) then
             Say("scale set to " .. scale .. ".")
         else
             Say("usage: /espihunter scale " .. RangeText("scale"))
@@ -691,7 +692,7 @@ SlashCmdList.ESPIHUNTER = function(input)
         end
     elseif command == "ammo" then
         local level = tonumber(argument)
-        if level and SetSetting("ammoLevel", level) then
+        if SetSetting("ammoLevel", level) then
             Say("low ammo warning set to below " .. level .. ".")
         else
             Say("usage: /espihunter ammo " .. RangeText("ammoLevel"))

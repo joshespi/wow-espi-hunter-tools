@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1
+
+- If your saved alert sound and the raid warning are both missing from the client, the first available sound now plays instead of none.
+- The settings window shows the alert size to two decimals, so a size set with `/eht scale` is no longer rounded.
+- The ammo switch in the settings window is now labeled "Low or no ammo", since it controls both warnings.
+
 ## 0.6.0
 
 - `/eht` on its own now opens a settings window. `/eht help` prints the command list.

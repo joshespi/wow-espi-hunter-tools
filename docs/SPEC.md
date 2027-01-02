@@ -86,7 +86,7 @@ Counts the equipped ammo type only. Other ammo in the bags does not count.
 - When a warning takes the panel from hidden to shown it fades in over 0.15 s, using the panel's own animation (not `UIFrameFadeIn`). The unlocked preview does not fade.
 - The chosen sound (`soundChoice`) plays only if `db.sound` is true, and only when a warning appears that was not already on screen. Re-evaluating the same warnings, or one of two clearing, does not play it. Hiding the panel forgets what was shown, so a returning warning alerts again.
 - Ammo warnings are the exception: they play once per shortage, even if hidden and shown again. `ammoOut` may play once more after `ammoLow`. Both rearm when the count is read at `ammoLevel` or above. This is not saved, so a `/reload` also rearms them.
-- Sounds, in order: `raid` (Raid warning, `RAID_WARNING`, default), `ready` (Ready check, `READY_CHECK`), `alarm` (Alarm clock, `ALARM_CLOCK_WARNING_3`), `quest` (Quest log, `IG_QUEST_LOG_OPEN`). Sounds missing from the client's `SOUNDKIT` are left out. If the saved choice is not available, the raid warning plays and the saved value is kept.
+- Sounds, in order: `raid` (Raid warning, `RAID_WARNING`, default), `ready` (Ready check, `READY_CHECK`), `alarm` (Alarm clock, `ALARM_CLOCK_WARNING_3`), `quest` (Quest log, `IG_QUEST_LOG_OPEN`). Sounds missing from the client's `SOUNDKIT` are left out. If the saved choice is not available, the first available sound plays (the raid warning, unless the client lacks it) and the saved value is kept.
 
 ### 2.7 Test alert
 
